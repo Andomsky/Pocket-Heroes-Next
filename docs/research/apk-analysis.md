@@ -67,4 +67,9 @@ Android 14+ отказывается ставить приложения с targ
 - Honor 200 Pro: Snapdragon 8s Gen 3 (Cortex-X4 + Cortex-A720 + Cortex-A520).
 - Все три типа ядер строго 64-битные, без AArch32: 32-битный код процессор не выполняет
   ([AnandTech](https://anandtech.com/show/18871), [TechSpot](https://www.techspot.com/news/98892-arm-unveils-new-64-bit-only-mobile-cpu.html)).
-- Есть ли в MagicOS программный слой для 32-битных приложений — **не подтверждено**, нужна проверка на устройстве.
+- Программного слоя для 32-битных приложений в MagicOS нет. Проверено 2026-12-07 на Android 17:
+  - AIDA64 → CPU → Supported ABIs: только `arm64-v8a`;
+  - тестовый APK (targetSdk 22 → 23, новая v1-подпись, остальные файлы без изменений) → «Приложение не установлено».
+- Вывод: `libgame.so` на этом телефоне не может работать ни в каком виде без эмуляции или трансляции 32-битного ARM-кода.
+- Для сравнения: Xiaomi встроила в серию Xiaomi 14 собственный транслятор 32→64 «Tango», но это решение конкретного производителя, а не функция Android
+  ([Android Authority](https://androidauthority.com/xiaomi-14-series-32-bit-app-support-3380733)).
