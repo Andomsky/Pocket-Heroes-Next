@@ -4,6 +4,9 @@
 //   phx_host libgame.so                       load and run the constructors
 //   phx_host libgame.so --jvm CLASSES APK     also start a JVM with the stand-in Java classes in CLASSES,
 //                                             call JNI_OnLoad, register the natives and run phx.Harness
+#include <EGL/egl.h>
+#include <EGL/eglext.h>
+#include <GLES2/gl2.h>
 #include <jni.h>
 
 #include <cstdio>
@@ -22,6 +25,9 @@
 
 namespace {
 
+// Honor 200 Pro in landscape is 2700x1224; half of that keeps llvmpipe quick.
+constexpr int kWidth = 1350, kHeight = 612;
+
 JNIEnv* start_jvm(const std::string& classes, JavaVM** vm) {
     std::string cp = "-Djava.class.path=" + classes;
     JavaVMOption options[] = {{const_cast<char*>(cp.c_str()), nullptr}, {const_cast<char*>("-Xcheck:jni"), nullptr}};
@@ -29,6 +35,51 @@ JNIEnv* start_jvm(const std::string& classes, JavaVM** vm) {
     JNIEnv* env = nullptr;
     if (JNI_CreateJavaVM(vm, reinterpret_cast<void**>(&env), &args) != JNI_OK) phx::fatal("cannot start the JVM");
     return env;
+}
+
+// An off-screen GLES 2 context on Mesa (llvmpipe without a GPU), current on this thread.
+void start_gl(int w, int h) {
+    auto get_platform_display =
+        reinterpret_cast<PFNEGLGETPLATFORMDISPLAYEXTPROC>(eglGetProcAddress("eglGetPlatformDisplayEXT"));
+    EGLDisplay dpy = get_platform_display ? get_platform_display(EGL_PLATFORM_SURFACELESS_MESA, EGL_DEFAULT_DISPLAY, nullptr)
+                                          : eglGetDisplay(EGL_DEFAULT_DISPLAY);
+    EGLint major, minor;
+    if (dpy == EGL_NO_DISPLAY || !eglInitialize(dpy, &major, &minor)) phx::fatal("EGL: no display");
+    const EGLint config_attrs[] = {EGL_SURFACE_TYPE, EGL_PBUFFER_BIT, EGL_RENDERABLE_TYPE, EGL_OPENGL_ES2_BIT,
+                                   EGL_RED_SIZE, 8, EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8, EGL_ALPHA_SIZE, 8,
+                                   EGL_DEPTH_SIZE, 16, EGL_STENCIL_SIZE, 8, EGL_NONE};
+    EGLConfig config;
+    EGLint n = 0;
+    if (!eglChooseConfig(dpy, config_attrs, &config, 1, &n) || n == 0) phx::fatal("EGL: no config");
+    const EGLint surface_attrs[] = {EGL_WIDTH, w, EGL_HEIGHT, h, EGL_NONE};
+    EGLSurface surface = eglCreatePbufferSurface(dpy, config, surface_attrs);
+    eglBindAPI(EGL_OPENGL_ES_API);
+    const EGLint context_attrs[] = {EGL_CONTEXT_CLIENT_VERSION, 2, EGL_NONE};
+    EGLContext context = eglCreateContext(dpy, config, EGL_NO_CONTEXT, context_attrs);
+    if (surface == EGL_NO_SURFACE || context == EGL_NO_CONTEXT || !eglMakeCurrent(dpy, surface, surface, context)) {
+        phx::fatal("EGL: cannot make a context current (error %x)", eglGetError());
+    }
+    std::printf("GL: %s, %s\n", glGetString(GL_RENDERER), glGetString(GL_VERSION));
+}
+
+// phx.Harness.saveFrame(path): the current frame as a binary PPM.
+void JNICALL save_frame(JNIEnv* env, jclass, jstring jpath) {
+    EGLint w = 0, h = 0;
+    eglQuerySurface(eglGetCurrentDisplay(), eglGetCurrentSurface(EGL_DRAW), EGL_WIDTH, &w);
+    eglQuerySurface(eglGetCurrentDisplay(), eglGetCurrentSurface(EGL_DRAW), EGL_HEIGHT, &h);
+    std::vector<std::uint8_t> rgba(static_cast<std::size_t>(w) * h * 4);
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glPixelStorei(GL_PACK_ALIGNMENT, 1);
+    glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, rgba.data());
+    const char* path = env->GetStringUTFChars(jpath, nullptr);
+    if (FILE* f = std::fopen(path, "wb")) {
+        std::fprintf(f, "P6\n%d %d\n255\n", w, h);
+        for (int y = h - 1; y >= 0; y--) {  // GL rows go bottom up
+            for (int x = 0; x < w; x++) std::fwrite(&rgba[(static_cast<std::size_t>(y) * w + x) * 4], 1, 3, f);
+        }
+        std::fclose(f);
+    }
+    env->ReleaseStringUTFChars(jpath, path);
 }
 
 void check(JNIEnv* env, const char* what) {
@@ -84,10 +135,15 @@ int main(int argc, char** argv) {
 
     jclass harness = env->FindClass("phx/Harness");
     check(env, "FindClass(phx/Harness)");
-    jmethodID run = env->GetStaticMethodID(harness, "run", "(Ljava/lang/String;)V");
+    JNINativeMethod host_natives[] = {{const_cast<char*>("saveFrame"), const_cast<char*>("(Ljava/lang/String;)V"),
+                                       reinterpret_cast<void*>(&save_frame)}};
+    env->RegisterNatives(harness, host_natives, 1);
+    check(env, "RegisterNatives(phx/Harness)");
+    start_gl(kWidth, kHeight);
+    jmethodID run = env->GetStaticMethodID(harness, "run", "(Ljava/lang/String;II)V");
     check(env, "GetStaticMethodID(run)");
     jstring apk = env->NewStringUTF(argv[4]);
-    env->CallStaticVoidMethod(harness, run, apk);
+    env->CallStaticVoidMethod(harness, run, apk, kWidth, kHeight);
     check(env, "phx.Harness.run");
     vm->DestroyJavaVM();
     return 0;
