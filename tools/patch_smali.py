@@ -114,6 +114,12 @@ class Smali:
         chunk = chunk[:i] + "\n" + "\n".join("    " + l for l in lines) + chunk[i:]
         self.text = self.text[:start] + chunk + self.text[end:]
 
+    def replace_text(self, old, new):
+        """Replace a piece of code that must occur exactly once in the class."""
+        if self.text.count(old) != 1:
+            raise PatchError(f"{self.cls}: expected one {old!r}, found {self.text.count(old)}")
+        self.text = self.text.replace(old, new)
+
     def save(self):
         self.path.write_text(self.text, encoding="utf-8")
 
@@ -132,7 +138,10 @@ def patch_smali(root: Path):
                    [call("onCreate", "Landroid/app/Activity;", regs="p0")])
     s.stub("isGoogleSignin", "()Z")
     s.stub("signInGoogle", "()V")
-    s.save(); edits += 3
+    # The 32-bit engine cannot be loaded by a 64-bit process: load the translator, which runs it.
+    s.replace_text('const-string v0, "game"\n\n    invoke-static {v0}, Ljava/lang/System;->loadLibrary(',
+                   'const-string v0, "phx"\n\n    invoke-static {v0}, Ljava/lang/System;->loadLibrary(')
+    s.save(); edits += 4
 
     # Google Play Games: never connect on start.
     s = Smali(root, "com/google/example/games/basegameutils/BaseGameActivity")

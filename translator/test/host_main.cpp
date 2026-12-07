@@ -4,9 +4,11 @@
 //   phx_host libgame.so                       load and run the constructors
 //   phx_host libgame.so --jvm CLASSES APK     also start a JVM with the stand-in Java classes in CLASSES,
 //                                             call JNI_OnLoad, register the natives and run phx.Harness
+#ifdef PHX_WITH_JVM
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
 #include <GLES2/gl2.h>
+#endif
 #include <jni.h>
 
 #include <cstdio>
@@ -28,6 +30,7 @@ namespace {
 // Honor 200 Pro in landscape is 2700x1224; half of that keeps llvmpipe quick.
 constexpr int kWidth = 1350, kHeight = 612;
 
+#ifdef PHX_WITH_JVM
 JNIEnv* start_jvm(const std::string& classes, JavaVM** vm) {
     std::string cp = "-Djava.class.path=" + classes;
     JavaVMOption options[] = {{const_cast<char*>(cp.c_str()), nullptr}, {const_cast<char*>("-Xcheck:jni"), nullptr}};
@@ -89,6 +92,8 @@ void check(JNIEnv* env, const char* what) {
     }
 }
 
+#endif
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -103,10 +108,12 @@ int main(int argc, char** argv) {
 
     JavaVM* vm = nullptr;
     JNIEnv* env = nullptr;
+#ifdef PHX_WITH_JVM
     if (mode == "--jvm") {
         if (argc < 5) phx::fatal("--jvm needs CLASSES and APK");
         env = start_jvm(argv[3], &vm);
     }
+#endif
 
     phx::memory_init();
     phx::cpu_init();
@@ -123,6 +130,7 @@ int main(int argc, char** argv) {
     phx::run_constructors(lib);
     std::printf("constructors done; JNI_OnLoad at %08x\n", lib.symbol("JNI_OnLoad"));
     if (!vm) return 0;
+#ifdef PHX_WITH_JVM
 
     std::uint32_t version;
     {
@@ -146,5 +154,6 @@ int main(int argc, char** argv) {
     env->CallStaticVoidMethod(harness, run, apk, kWidth, kHeight);
     check(env, "phx.Harness.run");
     vm->DestroyJavaVM();
+#endif
     return 0;
 }

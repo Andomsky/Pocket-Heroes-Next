@@ -22,3 +22,20 @@ for e in "${DYNARMIC_EXTERNALS[@]}"; do
     GIT_LFS_SKIP_SMUDGE=1 git -C "$d" submodule update -q --init --depth 1 "externals/$e"
 done
 echo "deps: dynarmic $(git -C "$d" rev-parse --short HEAD)"
+
+# Boost headers, which dynarmic needs (the Android NDK has none). The release keeps every library's
+# headers in libs/*/include; they are merged into one include directory.
+BOOST_URL=https://github.com/boostorg/boost/releases/download/boost-1.83.0/boost-1.83.0.tar.xz
+BOOST_SHA256=c5a0688e1f0c05f354bbd0b32244d36085d9ffc9f932e8a18983a9908096f614
+b="$DEPS/boost"
+if [ ! -f "$b/include/boost/version.hpp" ]; then
+    mkdir -p "$b/include"
+    [ -f "$b/boost.tar.xz" ] || curl -sSL --max-time 900 -o "$b/boost.tar.xz" "$BOOST_URL"
+    echo "$BOOST_SHA256  $b/boost.tar.xz" | sha256sum -c --quiet -
+    tar -xJf "$b/boost.tar.xz" -C "$b" --wildcards 'boost-1.83.0/libs/*/include/*'
+    for inc in "$b"/boost-1.83.0/libs/*/include "$b"/boost-1.83.0/libs/numeric/*/include; do
+        cp -r "$inc/." "$b/include/"
+    done
+    rm -rf "$b/boost-1.83.0" "$b/boost.tar.xz"
+fi
+echo "deps: boost $(sed -n 's/^#define BOOST_LIB_VERSION "\(.*\)"/\1/p' "$b/include/boost/version.hpp")"

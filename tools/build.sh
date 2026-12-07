@@ -11,6 +11,7 @@
 #   KEYSTORE_PASS  file holding the keystore password (default: keys/release.pass)
 #   KEY_ALIAS      key alias (default: pockethero)
 #   OUT_DIR        output folder (default: build)
+#   ANDROID_NDK    Android NDK (r26 or newer) for the translator, libphx.so (default: .cache/tools/android-ndk)
 #
 # Every build must be signed with the same key, or it will not install over
 # the previous one.
@@ -53,6 +54,12 @@ fetch() { # url sha256 dest
   echo "$2  $3" | sha256sum -c --quiet - || { echo "checksum mismatch: $3" >&2; exit 1; }
 }
 
+ANDROID_NDK="${ANDROID_NDK:-$TOOLS_DIR/android-ndk}"
+[[ -f "$ANDROID_NDK/build/cmake/android.toolchain.cmake" ]] || {
+  echo "Android NDK not found in $ANDROID_NDK: the 64-bit translator cannot be built without it" >&2
+  echo "(download it from dl.google.com/android/repository and set ANDROID_NDK)" >&2
+  exit 1
+}
 [[ -f "$ORIGINAL_APK" ]] || { echo "original APK not found: $ORIGINAL_APK" >&2; exit 1; }
 echo "$ORIGINAL_SHA256  $ORIGINAL_APK" | sha256sum -c --quiet - \
   || { echo "this is not the original Pocket Heroes 2.0.5 APK" >&2; exit 1; }
@@ -77,6 +84,21 @@ echo "== patch: game code and manifest"
 python3 -I "$ROOT/tools/patch_smali.py" "$WORK/decoded"
 python3 -I "$ROOT/tools/patch_native.py" "$WORK/decoded"
 python3 -I "$ROOT/tools/refusal_window.py" check "$WORK/decoded/assets"
+
+echo "== translator: libphx.so for arm64-v8a"
+"$ROOT/translator/deps.sh"
+TBUILD="$OUT_DIR/translator-android"
+cmake -S "$ROOT/translator" -B "$TBUILD" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK/build/cmake/android.toolchain.cmake" \
+  -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-21 -DANDROID_STL=c++_static >/dev/null
+ninja -C "$TBUILD" phx_shared
+# Only arm64-v8a: the phone runs no 32-bit code. The 32-bit engine travels as a plain file that
+# libphx.so loads; the other 32-bit libraries (self-update, push) belong to features that are off.
+LIBDIR="$WORK/decoded/lib/arm64-v8a"
+mkdir -p "$LIBDIR"
+"$ANDROID_NDK"/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip -o "$LIBDIR/libphx.so" "$TBUILD/libphx.so"
+mv "$WORK/decoded/lib/armeabi/libgame.so" "$LIBDIR/libgame_arm32.so"
+rm -rf "$WORK/decoded/lib/armeabi"
 
 echo "== compile our code (test build: $TEST_BUILD)"
 mkdir -p "$WORK/gen/next/pocketheroes" "$WORK/stubs" "$WORK/classes"
