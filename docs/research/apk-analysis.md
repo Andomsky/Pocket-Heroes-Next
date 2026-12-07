@@ -73,3 +73,27 @@ Android 14+ отказывается ставить приложения с targ
 - Вывод: `libgame.so` на этом телефоне не может работать ни в каком виде без эмуляции или трансляции 32-битного ARM-кода.
 - Для сравнения: Xiaomi встроила в серию Xiaomi 14 собственный транслятор 32→64 «Tango», но это решение конкретного производителя, а не функция Android
   ([Android Authority](https://androidauthority.com/xiaomi-14-series-32-bit-app-support-3380733)).
+
+## Карта Java-точек для патча
+
+Нативный движок обращается к Java-классам: `GameActivity`, `BEUtil`, `AdMgr`, `DHGooglePaymentUtil`, `DHMessageBox`, `DHEditBox`,
+`CrossPromotionUtil`, `com/hz/game/be/sns` (Facebook), `AndroidUtil`, `IOUtil`, `ToastUtil`, Umeng (`MobclickAgent`, `UMGameAgent`, `UmengUpdateAgent`).
+
+| Что | Где | Факт |
+|---|---|---|
+| Старт | `GameActivity.onCreate` | `BEUtil.init`, `FeaturedGameUtil.init`, `MobclickAgent.updateOnlineConfig`, `DHFacebook.setActivity/printKeyHash`, `TapjoyConnect.requestTapjoyConnect`, `DHGames.init`, `CrossPromotionUtil.init`, `DHGooglePaymentManager.init`, `AdMgr.init/enable` |
+| Жизненный цикл | `GameActivity.onResume/onPause` | `VideoAdManager.onResume/onPause`, Tapjoy (`getTapPoints`, `appResume/appPause`), `SponsorPay.start` |
+| Вход в Google | `BaseGameActivity.onStart` → `GameHelper.onStart` | при `mConnectOnStart` подключается к Google Play Games сам |
+| Видео за награду | `BEUtil.isVideoAdAvailable()I`, `BEUtil.playVideoAd()V`, награда — `BEUtil.completedVideo()` → `nCompletedVideo` | доступность = `VideoLimitManager.shouldDisplay` && готовность Vungle/AppLovin |
+| Лимит видео | `VideoLimitManager` | лимит (`video_limit`, `video_limit_map`) и «сегодня» (`ct`) приходили **с сервера** `games.droidhang.com/gameutils/index.php` (`DHGames$1`); без сервера `todayTimeStamp == 0` → видео недоступно |
+| Задания за награду | `BEUtil.openOfferWall()` (Tapjoy); `BEUtil.openDHOfferWall()` уже пустой в оригинале | |
+| Покупки | `DHGooglePaymentUtil.purchase` → `DHGooglePaymentManager.purchase` | проверка на `payment.droidhang.com:8101` |
+| Язык | `BEUtil.changeLanguage(I)` → `nSelectLanguage`; `BEUtil.selectLanguage(I)` — системный диалог выбора языка | |
+| Резервная копия | `BEUtil.backupRecords()I` → `AndroidUtil.copyRecordToSdCard`, папка `<SD>/com.hz.game.be/` | ради неё нужно разрешение «Файлы» |
+| IMEI | `AndroidUtil.getIMEI/getIMSI`, `DHGooglePaymentManager.getIMEI`, кросс-промо, Umeng, Tapjoy, InMobi, ThreatMetrix | |
+| Самообновление | `AndroidUtil.popNewVersionDlgForHttp*`, `AndroidUtil.downloadApp`, Umeng update (+`libbspatch.so`) | |
+| Facebook | `DHFacebook.openSession(I)I`, `getMyInfo`, `getFriendsInfo`, `sendRequest`, `share`, `receiveRequest(s)`, `deleteRequest(s)` | результат — нативные колбэки `nOn*Succeed/Fail` |
+| Кросс-промо | `CrossPromotionUtil.displayDialog()I`, `displayFullScreen()I`, `isDisplaying()I`, `dismiss()` | |
+
+Сетевые адреса в Java-коде (все HTTP без шифрования, кроме Play и Facebook):
+`games.droidhang.com/gameutils/index.php`, `games.droidhang.com/featuredgame/*`, `payment.droidhang.com:8101/google_play/{check,finish}`.
