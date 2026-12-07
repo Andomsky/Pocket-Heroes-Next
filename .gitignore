@@ -1,0 +1,7 @@
+# build output and downloaded tools
+/build/
+/.cache/
+
+# The original APK and the signing key go in only once the repository is private.
+/original/
+/keys/
