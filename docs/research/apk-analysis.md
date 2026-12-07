@@ -40,12 +40,38 @@ Android 14+ отказывается ставить приложения с targ
 
 - `com.droidhang.uicontrol.DHMessageBox.showMessageBox(...)`, вызывается из нативного кода, использует
   `com.wwcd.util.DialogHelper` → системный `AlertDialog`; по закрытию сообщает в нативный код `onMessageBoxClose()`.
-- Стилизованные игровые окна рисует нативный движок cocos2d-x.
+- Стилизованные игровые окна рисует нативный движок cocos2d-x; раскладка окон в коде (`UIResource::POPUP_BG` и др.), файлов разметки нет.
+- Детали окон: пергамент `UI/popup_bg.png` (410×278) и красная лента заголовка `UI/popup_bg_title.png` в
+  `release/plist/popupBase.plist`; кнопки `UI/ui_button_blue.png` (147×62) в `public0.plist`, `UI/ui_button_red*.png` в `ui0.plist`.
+  Цвет пергамента `#AD875F`, тёмная кайма `#381B10`.
+- Движок держит экран в режиме погружения: `Cocos2dxActivity.setImmersiveSticky()` ставит `0x1706` на API 19+.
+  Тема активности `Theme.NoTitleBar.Fullscreen`, ориентация `landscape`. `setZOrderOnTop` нигде не вызывается,
+  поэтому обычные View в окне активности рисуются поверх GL-поверхности.
+
+## Шифрование ресурсов
+
+- Картинки (`*.png`, 831 из 837) и строки (`config/string/*.xml`) зашифрованы одинаково: первые 8 байт заменены
+  (у PNG — постоянной сигнатурой `95 f3 05 55 7a 8e b0 31`), каждый байт со смещения 8 — XOR с
+  `KEY[offset % 11]`, `KEY = 7c ee ef f2 a0 3b 2b cc 2b b2 23`. Найдено по участку картинки, залитому `0xFF`;
+  проверено: расшифрованы все 837 PNG.
+- Восстановление: подставить вместо первых 8 байт сигнатуру PNG (`89 50 4e 47 0d 0a 1a 0a`) или `<?xml ve`.
+- `.plist` (TexturePacker, формат 2) и `.fnt` (BMFont, текст) не зашифрованы.
 
 ## Языки и шрифты
 
-- Строки: `assets/public/config/string/{us,ru,de,sk,zh}.xml` (зашифрованы).
-- Растровые шрифты (`.fnt` + `.png`) в `assets/public/font/`, есть русские (`ru_angrybirds_*`, `ru_cartoonist_*`).
+- Строки: `assets/public/config/string/{us,ru,de,sk,zh}.xml` (шифр выше). В `zh.xml` у строк есть пометки,
+  каким шрифтом они рисуются; по ним: заголовки окон и кнопка подтверждения — `cartoonist_28`,
+  текст окон — `angrybirds_new_30`, часть системных сообщений (`network_unavailable`, `official_version_ok`) — системный шрифт.
+- Кнопка подтверждения игры (`popup_confirm`): en/sk/de «OK», ru «Принять», zh «確認».
+- Растровые шрифты в `assets/public/font/`: префикс языка `ru_`, `sk_`, `de_` (только `cartoonist`), `zh_`;
+  английский и немецкий текст — без префикса (`angrybirds_*` содержит ä, ö, ü).
+  - `cartoonist_*` — цвет «запечён» (золото с тёмной обводкой); у `ru_cartoonist` начертание Impact.
+  - `angrybirds_*` — белые, игра красит при выводе.
+  - `cartoonist_28` (en) без дефиса.
+  - Китайские `zh_angrybirds_{26,30,30_new,30_story}` — одно начертание (DFPOP2-W9, размер 26) с разными наборами
+    иероглифов (485–1080); `zh_cartoonist_*` — другое (DFHaiBaoW12), 227 иероглифов. Иероглифов «抱歉» и «真»
+    нет ни в одном `angrybirds`, поэтому китайские тексты окна отказа собраны из слов самой игры
+    («對不起» из сюжета, «充值» из сообщений о покупках).
 
 ## Сторонние SDK
 

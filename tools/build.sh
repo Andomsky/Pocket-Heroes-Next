@@ -75,6 +75,7 @@ grep -qx "  targetSdkVersion: $TARGET_SDK" "$WORK/decoded/apktool.yml"
 
 echo "== patch: game code and manifest"
 python3 -I "$ROOT/tools/patch_smali.py" "$WORK/decoded"
+python3 -I "$ROOT/tools/refusal_window.py" check "$WORK/decoded/assets"
 
 echo "== compile our code (test build: $TEST_BUILD)"
 mkdir -p "$WORK/gen/next/pocketheroes" "$WORK/stubs" "$WORK/classes"
