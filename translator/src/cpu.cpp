@@ -3,11 +3,13 @@
 #include <atomic>
 #include <cstring>
 #include <mutex>
+#include <string>
 
 #include <dynarmic/interface/A32/a32.h>
 #include <dynarmic/interface/A32/config.h>
 
 #include "imports.h"
+#include "loader.h"
 #include "log.h"
 
 namespace phx {
@@ -78,7 +80,7 @@ public:
         case E::PreloadInstruction:
             return;  // hints: carry on with the next instruction
         default:
-            fatal("guest exception %d at pc=%08x (lr=%08x)", static_cast<int>(e), pc, jit->Regs()[14]);
+            fatal("guest exception %d at %s", static_cast<int>(e), report(pc).c_str());
         }
     }
 
@@ -88,9 +90,21 @@ public:
 private:
     void check(std::uint32_t a, unsigned size, bool write = false) {
         if (!readable(a) || !readable(a + size - 1)) {
-            fatal("guest %s of %u bytes at %08x (pc=%08x lr=%08x)", write ? "write" : "read", size, a,
-                  jit->Regs()[15], jit->Regs()[14]);
+            fatal("guest %s of %u bytes at %08x, %s", write ? "write" : "read", size, a, report(jit->Regs()[15]).c_str());
         }
+    }
+
+    // For crash reports: where the guest was, its registers and the return addresses on its stack.
+    std::string report(std::uint32_t pc) {
+        const auto& r = jit->Regs();
+        char buf[3072], where[160];
+        describe_guest(pc, where, sizeof where);
+        int n = std::snprintf(buf, sizeof buf, "pc %s\n", where);
+        for (int i = 0; i < 16 && n > 0 && static_cast<unsigned>(n) < sizeof buf; i++) {
+            n += std::snprintf(buf + n, sizeof buf - n, "r%d=%08x%s", i, r[i], i % 4 == 3 ? "\n" : " ");
+        }
+        if (n > 0 && static_cast<unsigned>(n) < sizeof buf) guest_where_at(r[14], r[13], buf + n, sizeof buf - n);
+        return buf;
     }
     template <class T>
     static bool cas(std::uint32_t a, T v, T expected) {

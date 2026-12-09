@@ -41,6 +41,7 @@ const char* import_name(std::uint32_t index);
 void dispatch_import(Call& c);
 // The caller of the import being handled and return addresses on the guest stack, for crash reports.
 void guest_where(char* out, unsigned size);
+void guest_where_at(gaddr lr, gaddr sp, char* out, unsigned size);
 
 // ---- automatic wrappers --------------------------------------------------------------------------------
 // wrap<&f> turns a host function into a handler: integers and floats are read per AAPCS, pointer arguments

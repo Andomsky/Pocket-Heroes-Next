@@ -108,10 +108,15 @@ void guest_context(char* out, unsigned size) {
         if (size) out[0] = 0;
         return;
     }
+    guest_where_at(c->lr(), c->sp(), out, size);
+}
+}  // namespace
+
+void guest_where_at(gaddr lr, gaddr sp, char* out, unsigned size) {
     char where[160];
-    describe_guest(c->lr(), where, sizeof where);
+    describe_guest(lr, where, sizeof where);
     int n = std::snprintf(out, size, "guest caller: %s\nguest stack:", where);
-    gaddr sp = c->sp(), top = self().stack_top;
+    gaddr top = self().stack_top;
     int found = 0;
     for (gaddr a = sp; a + 4 <= top && a < sp + 2048 && found < 16 && n > 0 && static_cast<unsigned>(n) < size; a += 4) {
         std::uint32_t w = r32(a);
@@ -122,6 +127,7 @@ void guest_context(char* out, unsigned size) {
     }
 }
 
+namespace {
 [[maybe_unused]] const bool g_context_hook = (set_fatal_context(&guest_context), true);
 }  // namespace
 

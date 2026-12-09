@@ -44,8 +44,16 @@ gaddr make_sF() {
     return a;
 }
 
+// Old bionic (OpenBSD <ctype.h>) exports _ctype_, _tolower_tab_ and _toupper_tab_ as *pointers* to the
+// tables ("extern const char* _ctype_"); the game's isspace() and tolower() load the pointer, then index it.
+gaddr pointer_to(gaddr table) {
+    gaddr var = lowalloc(4, 4);
+    w32(var, table);
+    return var;
+}
+
 gaddr make_ctype() {
-    // BSD-style table used by bionic's <ctype.h> macros: index c + 1, entry 0 is EOF.
+    // BSD-style table: index c + 1, entry 0 is EOF.
     enum { U = 0x01, L = 0x02, N = 0x04, S = 0x08, P = 0x10, C = 0x20, X = 0x40, B = 0x80 };
     gaddr a = lowalloc(1 + 256, 4);
     auto* t = gp<std::uint8_t>(a);
@@ -64,7 +72,7 @@ gaddr make_ctype() {
         }
         t[c + 1] = v;
     }
-    return a;
+    return pointer_to(a);
 }
 
 gaddr make_case_table(bool lower) {
@@ -72,7 +80,7 @@ gaddr make_case_table(bool lower) {
     auto* t = gp<std::int16_t>(a);
     t[0] = -1;
     for (int c = 0; c < 256; c++) t[c + 1] = static_cast<std::int16_t>(c < 128 ? (lower ? std::tolower(c) : std::toupper(c)) : c);
-    return a;
+    return pointer_to(a);
 }
 
 gaddr make_word() { gaddr a = lowalloc(4, 4); w32(a, 0); return a; }

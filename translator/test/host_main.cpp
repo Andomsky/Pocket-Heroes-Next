@@ -129,6 +129,21 @@ int main(int argc, char** argv) {
     }
     phx::run_constructors(lib);
     std::printf("constructors done; JNI_OnLoad at %08x\n", lib.symbol("JNI_OnLoad"));
+
+    // The game's own copies of the libc ctype functions read the data the translator exports.
+    struct Probe { const char* fn; std::uint32_t arg, expect; };
+    const Probe probes[] = {{"isspace", ' ', 1}, {"isspace", '<', 0}, {"isspace", '\n', 1},
+                            {"tolower", 'A', 'a'}, {"tolower", '<', '<'}, {"toupper", 'z', 'Z'}};
+    int bad = 0;
+    for (const Probe& p : probes) {
+        phx::gaddr fn = lib.symbol(p.fn);
+        if (!fn) continue;
+        auto got = static_cast<std::uint32_t>(phx::call_guest(fn, {p.arg}));
+        bool ok = p.expect == 1 ? got != 0 : got == p.expect;
+        if (!ok) bad++;
+        std::printf("  %s(%#x) = %#x %s\n", p.fn, p.arg, got, ok ? "ok" : "WRONG");
+    }
+    if (bad) phx::fatal("%d ctype probes failed", bad);
     if (!vm) return 0;
 #ifdef PHX_WITH_JVM
 
