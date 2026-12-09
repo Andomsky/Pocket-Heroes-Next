@@ -6,7 +6,7 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 BUILD="${PHX_BUILD:-$ROOT/build/translator-host}"
-LIB="${PHX_LIBGAME:-$ROOT/build/work/decoded/lib/armeabi/libgame.so}"
+LIB="${PHX_LIBGAME:-$ROOT/build/work/decoded/lib/arm64-v8a/libgame_arm32.so}"
 [ -f "$LIB" ] || { echo "no $LIB: run tools/build.sh first" >&2; exit 1; }
 
 cmake -S "$ROOT/translator" -B "$BUILD" -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo >/dev/null

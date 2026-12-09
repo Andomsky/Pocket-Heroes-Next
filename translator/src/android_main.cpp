@@ -5,6 +5,7 @@
 // registers host trampolines for its native methods. From then on the game's Java code calls the engine as
 // it always did.
 #include <dlfcn.h>
+#include <sys/stat.h>
 #include <jni.h>
 
 #include <chrono>
@@ -35,12 +36,24 @@ std::string own_directory() {
     return path.substr(0, path.find_last_of('/') + 1);
 }
 
+// The journal of the test build reads <app files>/translator-last.txt on the next start.
+void set_up_last_words() {
+    std::ifstream cmdline("/proc/self/cmdline");
+    std::string package;
+    std::getline(cmdline, package, '\0');
+    if (package.empty() || package.find('/') != std::string::npos) return;  // not an app process
+    std::string dir = "/data/data/" + package + "/files";
+    ::mkdir(dir.c_str(), 0700);
+    phx::set_last_words_file((dir + "/translator-last.txt").c_str());
+}
+
 }  // namespace
 
 extern "C" JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void*) {
     auto started = std::chrono::steady_clock::now();
     JNIEnv* env = nullptr;
     if (vm->GetEnv(reinterpret_cast<void**>(&env), JNI_VERSION_1_6) != JNI_OK) return JNI_ERR;
+    set_up_last_words();
 
     std::string path = own_directory() + kGuestLibrary;
     std::ifstream in(path, std::ios::binary);

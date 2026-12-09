@@ -202,8 +202,16 @@ void h_getenv(Call& c) {
     c.ret(e.second);
 }
 
-void h_exit(Call& c) { int code = c.i32(); log(Level::Info, "game called exit(%d)", code); std::exit(code); }
-[[noreturn]] void h_abort(Call& c) { fatal("game called abort() (lr=%08x)", c.lr()); }
+void h_exit(Call& c) {
+    int code = c.i32();
+    static char buf[4096];
+    int n = std::snprintf(buf, sizeof buf, "game called exit(%d)\n", code);
+    guest_where(buf + n, sizeof buf - n);
+    log_line(Level::Warn, "PocketHeroesNext", buf);
+    last_words(buf);
+    std::exit(code);
+}
+[[noreturn]] void h_abort(Call& c) { fatal("game called abort()"); }
 [[noreturn]] void h_stack_chk_fail(Call& c) { fatal("stack corruption detected in the game (lr=%08x)", c.lr()); }
 [[noreturn]] void h_assert2(Call& c) {
     const char* file = c.str(); int line = c.i32(); const char* fn = c.str(); const char* msg = c.str();

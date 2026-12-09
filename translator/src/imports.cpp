@@ -1,5 +1,11 @@
 #include "imports.h"
 
+#include <cstdio>
+#include <cstdlib>
+
+#include "loader.h"
+#include "log.h"
+
 #include <cerrno>
 #include <mutex>
 #include <string>
@@ -92,14 +98,52 @@ const char* import_name(std::uint32_t index) {
     return index < r.names.size() ? r.names[index].c_str() : "?";
 }
 
+namespace {
+thread_local Call* t_call = nullptr;
+
+// Where the guest was: the caller of the current import and the return addresses found on its stack.
+void guest_context(char* out, unsigned size) {
+    Call* c = t_call;
+    if (!c || size < 64) {
+        if (size) out[0] = 0;
+        return;
+    }
+    char where[160];
+    describe_guest(c->lr(), where, sizeof where);
+    int n = std::snprintf(out, size, "guest caller: %s\nguest stack:", where);
+    gaddr sp = c->sp(), top = self().stack_top;
+    int found = 0;
+    for (gaddr a = sp; a + 4 <= top && a < sp + 2048 && found < 16 && n > 0 && static_cast<unsigned>(n) < size; a += 4) {
+        std::uint32_t w = r32(a);
+        if (!(w & 1) || w < kImageBase || w >= kImageEnd) continue;  // Thumb return addresses are odd
+        describe_guest(w, where, sizeof where);
+        n += std::snprintf(out + n, size - n, "\n  %s", where);
+        found++;
+    }
+}
+
+[[maybe_unused]] const bool g_context_hook = (set_fatal_context(&guest_context), true);
+}  // namespace
+
+void guest_where(char* out, unsigned size) { guest_context(out, size); }
+
 void dispatch_import(Call& c) {
+    Call* outer = t_call;
+    t_call = &c;
     Registry& r = reg();
     // handlers never reallocates (reserved up front), so reading it without the lock is safe.
     Handler h = r.handlers[c.index];
     GuestThread& t = self();
     errno = static_cast<int>(r32(t.errno_addr));  // ARM and host Linux share errno numbers
+    static const bool trace = std::getenv("PHX_TRACE_IMPORTS") != nullptr;  // debugging aid
+    if (trace) {
+        log(Level::Debug, "-> %s(%08x, %08x, %08x, %08x) lr=%08x", import_name(c.index), c.r[0], c.r[1], c.r[2],
+            c.r[3], c.lr());
+    }
     h(c);
+    if (trace) log(Level::Debug, "<- %s = %08x", import_name(c.index), c.r[0]);
     w32(t.errno_addr, static_cast<std::uint32_t>(errno));
+    t_call = outer;
 }
 
 }  // namespace phx

@@ -14,6 +14,13 @@ void log(Level level, const char* fmt, ...) __attribute__((format(printf, 2, 3))
 // Writes an already formatted line under the given tag (used for the game's own log output).
 void log_line(Level level, const char* tag, const char* text);
 
+// "Last words": fatal() and last_words() also append to this file, which the test build's journal reads
+// on the next start (logcat may have rotated by then).
+void set_last_words_file(const char* path);
+void last_words(const char* text);
+// Extra lines for fatal() about where the guest was (set by the import dispatcher).
+void set_fatal_context(void (*describe)(char* out, unsigned size));
+
 }  // namespace phx
 
 #define PHX_LOGD(...) ::phx::log(::phx::Level::Debug, __VA_ARGS__)

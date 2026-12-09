@@ -45,6 +45,33 @@ gaddr GuestLibrary::symbol(const char* name) const {
     return 0;
 }
 
+namespace {
+GuestLibrary g_described;  // symbols for describe_guest
+}
+
+void describe_guest(gaddr a, char* out, unsigned size) {
+    const GuestLibrary& lib = g_described;
+    gaddr addr = a & ~1u;
+    if (!lib.hash || addr < lib.base || addr >= lib.end) {
+        std::snprintf(out, size, "%08x", a);
+        return;
+    }
+    std::uint32_t nchain = r32(lib.hash + 4);
+    const char* best = nullptr;
+    gaddr best_at = 0;
+    for (std::uint32_t i = 1; i < nchain; i++) {
+        auto* s = gp<Elf32_Sym>(lib.symtab + i * sizeof(Elf32_Sym));
+        if (s->st_shndx == SHN_UNDEF || ELF32_ST_TYPE(s->st_info) != STT_FUNC) continue;
+        gaddr at = lib.base + (s->st_value & ~1u);
+        if (at <= addr && at >= best_at) {
+            best_at = at;
+            best = gstr(lib.strtab + s->st_name);
+        }
+    }
+    if (best) std::snprintf(out, size, "libgame+0x%x (%s+0x%x)", addr - lib.base, best, addr - best_at);
+    else std::snprintf(out, size, "libgame+0x%x", addr - lib.base);
+}
+
 GuestLibrary load_library(const std::vector<std::uint8_t>& f, gaddr base) {
     auto eh = read_at<Elf32_Ehdr>(f, 0);
     if (std::memcmp(eh.e_ident, ELFMAG, SELFMAG) != 0 || eh.e_ident[EI_CLASS] != ELFCLASS32 ||
@@ -130,6 +157,7 @@ GuestLibrary load_library(const std::vector<std::uint8_t>& f, gaddr base) {
     if (jmprel) apply(jmprel, pltrelsz);
 
     for (std::uint32_t i = 0; i < init_arraysz / 4; i++) lib.init_array.push_back(r32(init_array + i * 4));
+    g_described = lib;
     return lib;
 }
 

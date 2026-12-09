@@ -26,9 +26,18 @@ import java.util.List;
  */
 final class Journal {
     private static final int MAX_CHARS = 200_000;
-    private static final int REASON_CRASH = 4;
-    private static final int REASON_CRASH_NATIVE = 5;
-    private static final int REASON_ANR = 6;
+    // ApplicationExitInfo reasons worth a report: the game ended without the player asking. EXIT_SELF is
+    // included because the engine ends the process with exit() when it gives up.
+    private static final int[] REPORTED_EXITS = {
+        1,  // EXIT_SELF
+        2,  // SIGNALED
+        4,  // CRASH
+        5,  // CRASH_NATIVE
+        6,  // ANR
+        7,  // INITIALIZATION_FAILURE
+        9,  // EXCESSIVE_RESOURCE_USAGE
+        12, // DEPENDENCY_DIED
+    };
 
     private Journal() {}
 
@@ -63,6 +72,12 @@ final class Journal {
             report.append(read(crash));
             crash.delete();
         }
+        File translator = new File(a.getFilesDir(), "translator-last.txt");  // written by libphx.so
+        if (translator.exists()) {
+            if (report.length() > 0) report.append("\n\n");
+            report.append("--- translator ---\n").append(read(translator));
+            translator.delete();
+        }
         String exit = previousAbnormalExit(a);
         if (exit != null) {
             if (report.length() > 0) report.append("\n\n");
@@ -71,13 +86,28 @@ final class Journal {
         if (report.length() == 0) {
             return;
         }
-        report.append("\n\n--- logcat now ---\n").append(logcat());
-        final String text = header(a) + tail(report.toString());
+        report.append("\n\n--- translator log ---\n")
+              .append(run("logcat", "-d", "-v", "threadtime", "-t", "400", "-s", "PocketHeroesNext"));
+        String important = header(a) + report;
+        String all = "\n\n--- logcat ---\n" + logcat();
+        int room = Math.max(0, MAX_CHARS - important.length());
+        final String text = important + (all.length() <= room ? all : "\n\n--- logcat (end) ---\n...\n"
+                + all.substring(all.length() - room));
         boolean ru = "ru".equals(java.util.Locale.getDefault().getLanguage());
+        boolean copied = false;
+        try {  // the game may close again before the player answers; the clipboard keeps the report
+            android.content.ClipboardManager clip =
+                    (android.content.ClipboardManager) a.getSystemService(Context.CLIPBOARD_SERVICE);
+            clip.setPrimaryClip(android.content.ClipData.newPlainText("Pocket Heroes Next journal", text));
+            copied = true;
+        } catch (Exception e) {
+            Log.w(Patch.TAG, "clipboard unavailable", e);
+        }
+        String note = !copied ? "" : ru ? "\n\nЖурнал уже скопирован в буфер обмена." : "\n\nThe log is already on the clipboard.";
         new AlertDialog.Builder(a)
                 .setTitle("Pocket Heroes Next")
-                .setMessage(ru ? "В прошлый раз игра закрылась с ошибкой. Отправить журнал?"
-                               : "The game crashed last time. Share the log?")
+                .setMessage((ru ? "В прошлый раз игра закрылась с ошибкой. Отправить журнал?"
+                                : "The game crashed last time. Share the log?") + note)
                 .setPositiveButton(ru ? "Поделиться" : "Share", new DialogInterface.OnClickListener() {
                     @Override
                     public void onClick(DialogInterface dialog, int which) {
@@ -112,7 +142,9 @@ final class Journal {
                 return null;
             }
             p.edit().putLong("journal_seen_exit", time).apply();
-            if (reason != REASON_CRASH && reason != REASON_CRASH_NATIVE && reason != REASON_ANR) {
+            boolean reported = false;
+            for (int r : REPORTED_EXITS) reported |= r == reason;
+            if (!reported) {
                 return null;
             }
             return "--- previous exit ---\n" + info;
@@ -129,16 +161,16 @@ final class Journal {
     }
 
     private static String logcat() {
-        try {
-            Process p = Runtime.getRuntime().exec(new String[] {"logcat", "-d", "-v", "threadtime", "-t", "3000"});
-            return read(new InputStreamReader(p.getInputStream(), "UTF-8"));
-        } catch (Exception e) {
-            return "logcat unavailable: " + e;
-        }
+        return run("logcat", "-d", "-v", "threadtime", "-t", "3000");
     }
 
-    private static String tail(String s) {
-        return s.length() <= MAX_CHARS ? s : "...\n" + s.substring(s.length() - MAX_CHARS);
+    private static String run(String... command) {
+        try {
+            Process p = Runtime.getRuntime().exec(command);
+            return read(new InputStreamReader(p.getInputStream(), "UTF-8"));
+        } catch (Exception e) {
+            return command[0] + " unavailable: " + e;
+        }
     }
 
     private static String read(File f) {

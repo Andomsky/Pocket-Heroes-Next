@@ -24,6 +24,9 @@ struct GuestLibrary {
 
 // Maps the file, applies relocations, resolves imports. Does not run constructors.
 GuestLibrary load_library(const std::vector<std::uint8_t>& file, gaddr base);
+// "libgame+0x35bc0a (_ZN11AndroidUtil15verifySignatureEv+0x5e)" for an address in the last loaded library.
+void describe_guest(gaddr a, char* out, unsigned size);
+
 // Runs DT_INIT_ARRAY in order.
 void run_constructors(const GuestLibrary& lib);
 

@@ -10,6 +10,19 @@
 namespace phx {
 
 static constexpr const char* kTag = "PocketHeroesNext";
+static char g_last_words[512];
+static void (*g_fatal_context)(char*, unsigned) = nullptr;
+
+void set_last_words_file(const char* path) { std::snprintf(g_last_words, sizeof g_last_words, "%s", path); }
+void set_fatal_context(void (*describe)(char*, unsigned)) { g_fatal_context = describe; }
+
+void last_words(const char* text) {
+    if (!g_last_words[0]) return;
+    if (FILE* f = std::fopen(g_last_words, "a")) {
+        std::fprintf(f, "%s\n", text);
+        std::fclose(f);
+    }
+}
 
 void log_line(Level level, const char* tag, const char* text) {
 #ifdef __ANDROID__
@@ -34,10 +47,18 @@ void log(Level level, const char* fmt, ...) {
 }
 
 void fatal(const char* fmt, ...) {
+    static char buf[8192];  // fatal ends the process; no allocation on this path
     std::va_list ap;
     va_start(ap, fmt);
-    vlog(Level::Error, kTag, fmt, ap);
+    int n = std::vsnprintf(buf, sizeof buf, fmt, ap);
     va_end(ap);
+    if (n < 0) n = 0;
+    if (g_fatal_context && static_cast<unsigned>(n) + 2 < sizeof buf) {
+        buf[n] = '\n';
+        g_fatal_context(buf + n + 1, sizeof buf - n - 1);
+    }
+    log_line(Level::Error, kTag, buf);
+    last_words(buf);
     std::abort();
 }
 
