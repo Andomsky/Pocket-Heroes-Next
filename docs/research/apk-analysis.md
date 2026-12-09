@@ -25,7 +25,7 @@
 
 ## Почему не устанавливается
 
-Android 14+ отказывается ставить приложения с targetSdk < 23. У игры targetSdk 22.
+Android 14 отказывается ставить приложения с targetSdk < 23, а Android 15, 16 и 17 — с targetSdk < 24 (`INSTALL_FAILED_DEPRECATED_SDK_VERSION`, на экране просто «Приложение не установлено»). У игры targetSdk 22; сборка ставит 24.
 
 ## Платежи
 

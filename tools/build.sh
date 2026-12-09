@@ -24,7 +24,7 @@ KEYSTORE_PASS="${KEYSTORE_PASS:-$ROOT/keys/release.pass}"
 KEY_ALIAS="${KEY_ALIAS:-pockethero}"
 OUT_DIR="${OUT_DIR:-$ROOT/build}"
 TOOLS_DIR="$ROOT/.cache/tools"
-TARGET_SDK=23
+TARGET_SDK=24  # Android 15+ refuses to install apps targeting less than 24
 TEST_BUILD=true
 
 while [[ $# -gt 0 ]]; do
