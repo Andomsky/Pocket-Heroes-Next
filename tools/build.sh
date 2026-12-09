@@ -11,7 +11,7 @@
 #   KEYSTORE_PASS  file holding the keystore password (default: keys/release.pass)
 #   KEY_ALIAS      key alias (default: pockethero)
 #   OUT_DIR        output folder (default: build)
-#   ANDROID_NDK    Android NDK (r26 or newer) for the translator, libphx.so (default: .cache/tools/android-ndk)
+#   ANDROID_NDK    Android NDK for the translator, libphx.so (default: r27d, downloaded to .cache/tools/android-ndk)
 #
 # Every build must be signed with the same key, or it will not install over
 # the previous one.
@@ -54,12 +54,23 @@ fetch() { # url sha256 dest
   echo "$2  $3" | sha256sum -c --quiet - || { echo "checksum mismatch: $3" >&2; exit 1; }
 }
 
-ANDROID_NDK="${ANDROID_NDK:-$TOOLS_DIR/android-ndk}"
-[[ -f "$ANDROID_NDK/build/cmake/android.toolchain.cmake" ]] || {
-  echo "Android NDK not found in $ANDROID_NDK: the 64-bit translator cannot be built without it" >&2
-  echo "(download it from dl.google.com/android/repository and set ANDROID_NDK)" >&2
-  exit 1
-}
+# NDK r27d (LTS); the SHA-1 is the one Google lists in dl.google.com/android/repository/repository2-3.xml.
+NDK_URL=https://dl.google.com/android/repository/android-ndk-r27d-linux.zip
+NDK_SHA1=22105e410cf29afcf163760cc95522b9fb981121
+if [[ -z "${ANDROID_NDK:-}" ]]; then
+  ANDROID_NDK="$TOOLS_DIR/android-ndk"
+  if [[ ! -f "$ANDROID_NDK/build/cmake/android.toolchain.cmake" ]]; then
+    echo "== download Android NDK r27d (660 MB)"
+    rm -rf "$TOOLS_DIR/ndk-download" && mkdir -p "$TOOLS_DIR/ndk-download"
+    curl -sSL --max-time 1800 -o "$TOOLS_DIR/ndk-download/ndk.zip" "$NDK_URL"
+    echo "$NDK_SHA1  $TOOLS_DIR/ndk-download/ndk.zip" | sha1sum -c --quiet - \
+      || { echo "checksum mismatch: Android NDK" >&2; exit 1; }
+    unzip -q "$TOOLS_DIR/ndk-download/ndk.zip" -d "$TOOLS_DIR/ndk-download"
+    rm -rf "$ANDROID_NDK" && mv "$TOOLS_DIR/ndk-download/android-ndk-r27d" "$ANDROID_NDK"
+    rm -rf "$TOOLS_DIR/ndk-download"
+  fi
+fi
+[[ -f "$ANDROID_NDK/build/cmake/android.toolchain.cmake" ]] || { echo "no Android NDK in $ANDROID_NDK" >&2; exit 1; }
 [[ -f "$ORIGINAL_APK" ]] || { echo "original APK not found: $ORIGINAL_APK" >&2; exit 1; }
 echo "$ORIGINAL_SHA256  $ORIGINAL_APK" | sha256sum -c --quiet - \
   || { echo "this is not the original Pocket Heroes 2.0.5 APK" >&2; exit 1; }

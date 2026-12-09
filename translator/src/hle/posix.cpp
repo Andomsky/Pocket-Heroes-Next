@@ -300,12 +300,13 @@ void h_android_log_vprint(Call& c) {
 
 int x_read(int fd, void* b, unsigned long n) { return static_cast<int>(::read(fd, b, n)); }
 int x_write(int fd, const void* b, unsigned long n) { return static_cast<int>(::write(fd, b, n)); }
+unsigned x_umask(unsigned mask) { return ::umask(static_cast<mode_t>(mask)); }  // bionic overloads umask
 
 Registrar reg({
     {"open", h_open}, {"close", wrap<&::close>}, {"read", wrap<&x_read>}, {"write", wrap<&x_write>},
     {"lseek", h_lseek}, {"fcntl", h_fcntl}, {"ioctl", h_ioctl}, {"writev", h_writev}, {"dup2", wrap<&::dup2>},
     {"access", wrap<&::access>}, {"mkdir", wrap<&::mkdir>}, {"chmod", wrap<&::chmod>}, {"unlink", wrap<&::unlink>},
-    {"chdir", wrap<&::chdir>}, {"umask", wrap<&::umask>}, {"stat", h_stat}, {"fstat", h_fstat},
+    {"chdir", wrap<&::chdir>}, {"umask", wrap<&x_umask>}, {"stat", h_stat}, {"fstat", h_fstat},
     {"opendir", h_opendir}, {"readdir", h_readdir}, {"closedir", h_closedir},
     {"mmap", h_mmap}, {"munmap", h_munmap},
     {"time", h_time}, {"gettimeofday", h_gettimeofday}, {"clock_gettime", h_clock_gettime},

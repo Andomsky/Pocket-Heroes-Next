@@ -644,8 +644,13 @@ void h_vm_attach(Call& c) {
     JavaVMAttachArgs host_args{JNI_VERSION_1_6, nullptr, nullptr};
     if (args && r32(args + 4)) host_args.name = const_cast<char*>(gstr(r32(args + 4)));
     JNIEnv* e = nullptr;
-    jint r = Daemon ? g_vm->AttachCurrentThreadAsDaemon(reinterpret_cast<void**>(&e), &host_args)
-                    : g_vm->AttachCurrentThread(reinterpret_cast<void**>(&e), &host_args);
+#ifdef __ANDROID__
+    using EnvOut = JNIEnv**;  // Android's jni.h types the out parameter; OpenJDK's uses void**
+#else
+    using EnvOut = void**;
+#endif
+    auto out_env = reinterpret_cast<EnvOut>(&e);
+    jint r = Daemon ? g_vm->AttachCurrentThreadAsDaemon(out_env, &host_args) : g_vm->AttachCurrentThread(out_env, &host_args);
     if (r == JNI_OK) t_env = e;
     w32(out, r == JNI_OK ? g_genv : 0);
     c.ret(static_cast<std::uint32_t>(r));
