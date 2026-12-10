@@ -25,7 +25,7 @@ constexpr int kPromotionExp = 900;    // what handleHeroTransfer gives with incr
 constexpr std::uint32_t kStatsHeroTransfer = 0x16;  // DataSourcesType the promotion pays with
 constexpr std::uint32_t kTalentMasks = 41;          // UserDataType of the learned-talent masks
 constexpr std::uint32_t kHeroExp = 37, kHeroLevel = 38;
-constexpr int kMinLevel = 1;
+constexpr int kMinLevel = 0;  // a new hero starts at level 0 in the save (the game shows it as 1)
 
 // ---- texts -------------------------------------------------------------------------------------------
 // tools/rollback_texts.py checks every text for glyphs in the font the game draws it with (DHBMFontType per

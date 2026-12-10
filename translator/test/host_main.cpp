@@ -137,7 +137,11 @@ void JNICALL add_goblin_coins(JNIEnv* env, jclass, jint n) { phx::add_goblin_coi
 //   promote:HERO:BRANCH  promotes HERO as the game does after payment (UserDataManager::handleHeroTransfer)
 //   crystals:N           gives N crystals
 //   talent:SLOT          opens the talent page of party slot SLOT
-//   dump:HERO            prints what the save holds for HERO
+//   mask:HERO:PAGE:BITS  sets the learned talents of a talent page (the bonus cache is left as it was)
+//   dump:HERO            prints what the save holds for HERO, and its starting weapon
+//   zero:HERO            zeroes HERO's talent bonus record
+//   reinit               runs UserDataManager::init again: it appends 30 new bonus records but sums the
+//                        team's bonuses into the first 30, on top of what they hold (zero them first)
 void JNICALL run_script(JNIEnv* env, jclass, jstring jcmd) {
     const char* raw = env->GetStringUTFChars(jcmd, nullptr);
     std::string cmd = raw;
@@ -157,6 +161,27 @@ void JNICALL run_script(JNIEnv* env, jclass, jstring jcmd) {
     phx::NativeFrame frame(env);
     std::uint32_t udm = call("_ZN15UserDataManager11getInstanceEv", {});
     std::uint32_t gdm = call("_ZN15GameDataManager11getInstanceEv", {});
+    // Save keys "<HERO_PREFIX_KEY><hero><type key><n>" as std::string the game never frees (refcount above 0).
+    auto save_key = [&](std::uint32_t hero, const char* type_key, int n) {
+        char buf[96];
+        std::snprintf(buf, sizeof buf, "%s%u%s%d", phx::gstr(phx::r32(sym("_ZN15UserDataManager15HERO_PREFIX_KEYE"))),
+                      hero, type_key, n);
+        auto len = static_cast<std::uint32_t>(std::strlen(buf));
+        phx::gaddr rep = phx::galloc(12 + len + 1), obj = phx::galloc(4);
+        phx::w32(rep, len); phx::w32(rep + 4, len); phx::w32(rep + 8, 3);
+        std::memcpy(phx::g2h(rep + 12), buf, len + 1);
+        phx::w32(obj, rep + 12);
+        return obj;
+    };
+    const char* gear_type = phx::gstr(phx::r32(sym("_ZN15UserDataManager13HERO_GEAR_KEYE")));
+    const char* mask_type = phx::gstr(call("_ZN15UserDataManager6getKeyE12UserDataType", {udm, 41}));
+    auto saved = [&](phx::gaddr key) {
+        return static_cast<int>(call("_ZN7dhPrefs13getEncryptIntERKSsi", {key, 0x7fffffff}));
+    };
+    auto page_count = [&](std::uint32_t hero) {  // GameDataManager +0x120: per hero a vector of 24-byte pages
+        phx::gaddr vec = phx::r32(phx::r32(gdm + 0x120) + (hero - 1) * 4);
+        return static_cast<int>((phx::r32(vec + 4) - phx::r32(vec)) / 24);
+    };
     if (a[0] == "promote") {
         auto to = call("_ZN15GameDataManager20getTransferHeroIndexEii", {gdm, num(1), num(2)});
         std::printf("script: promote %u -> %d\n", num(1), static_cast<int>(to));
@@ -184,6 +209,15 @@ void JNICALL run_script(JNIEnv* env, jclass, jstring jcmd) {
         auto layer = call("_ZN13UITalentLayer6createEib", {num(1), 0});
         call("_ZN11UIBaseLayer12replaceSceneEPN7cocos2d7CCLayerE", {layer});
         std::printf("script: talent page of party slot %u\n", num(1));
+    } else if (a[0] == "mask") {
+        call("_ZN7dhPrefs13setEncryptIntERKSsi", {save_key(num(1), mask_type, static_cast<int>(num(2))), num(3)});
+        std::printf("script: hero %u page %u talents %u\n", num(1), num(2), num(3));
+    } else if (a[0] == "zero") {
+        std::memset(phx::g2h(phx::r32(udm + 0x10) + (num(1) - 1) * 28), 0, 28);
+        std::printf("script: hero %u talent bonuses zeroed\n", num(1));
+    } else if (a[0] == "reinit") {
+        call("_ZN15UserDataManager4initEv", {udm});
+        std::printf("script: UserDataManager::init again\n");
     } else if (a[0] == "dump") {
         auto hero = num(1);
         auto info = [&](std::uint32_t t) {
@@ -203,6 +237,18 @@ void JNICALL run_script(JNIEnv* env, jclass, jstring jcmd) {
             call("_ZN15UserDataManager15getHeroTeamInfoEi", {buf, udm, slot});
             std::printf(" %d/%d", static_cast<int>(phx::r32(buf)), static_cast<int>(phx::r32(buf + 4)));
         }
+        std::printf("\nscript: hero %u saved gear", hero);  // 0x7fffffff: no record
+        for (int part = 0; part < 8; part++) std::printf(" %d", saved(save_key(hero, gear_type, part)));
+        std::printf("\nscript: hero %u saved talents", hero);
+        for (int page = 0, n = page_count(hero); page < n; page++)
+            std::printf(" %d", saved(save_key(hero, mask_type, page)));
+        phx::gaddr bag = phx::gcalloc(1, 12);  // std::vector<GearInfo>
+        call("_ZN15UserDataManager18getGearInfoFromBagERSt6vectorI8GearInfoSaIS1_EE", {udm, bag});
+        std::printf("\nscript: bag %u items (getBagCount %d)", (phx::r32(bag + 4) - phx::r32(bag)) / 24,
+                    static_cast<int>(call("_ZN15UserDataManager11getBagCountEv", {udm})));
+        call("_ZN15GameDataManager18getHeroFirstWeaponEi", {buf, gdm, hero});
+        std::printf("\nscript: hero %u first weapon", hero);
+        for (int i = 0; i < 6; i++) std::printf(" %d", static_cast<int>(phx::r32(buf + i * 4)));
         phx::gaddr rec = phx::r32(udm + 0x10) + (hero - 1) * 28;
         std::printf("\nscript: hero %u talent bonuses", hero);
         for (int i = 0; i < 7; i++) std::printf(" %d", static_cast<int>(phx::r32(rec + i * 4)));

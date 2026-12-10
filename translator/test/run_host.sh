@@ -31,4 +31,4 @@ timeout "${TIMEOUT:-120}" "$BUILD/phx_host" "$LIB" --jvm "$BUILD/classes" "${APK
     grep -v -e '^Picked up' -e 'SIGSEGV handler modified' -e '^Signal Handlers' -e '^ *SIG[A-Z0-9]*:' \
         -e 'Handler was modified' -e 'Expected: javaSignalHandler' -e 'Consider using jsig' \
         -e 'without checking exceptions when required' -e '^	at org.cocos2dx.lib.Cocos2dxRenderer.native' \
-        -e '^	at phx.Harness.run(Harness.java'
+        -e '^	at phx.Harness.run(Harness.java' -e '^	at phx.Harness.script(Native Method)'
