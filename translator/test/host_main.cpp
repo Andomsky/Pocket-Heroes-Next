@@ -12,9 +12,11 @@
 #include <jni.h>
 
 #include <cstdio>
+#include <cstdlib>
 #include <fstream>
 #include <iterator>
 #include <set>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -31,10 +33,16 @@ namespace {
 constexpr int kWidth = 1350, kHeight = 612;
 
 #ifdef PHX_WITH_JVM
+// PHX_JVM_OPTS adds JVM options, separated by spaces (e.g. -Dphx.frames=600).
 JNIEnv* start_jvm(const std::string& classes, JavaVM** vm) {
-    std::string cp = "-Djava.class.path=" + classes;
-    JavaVMOption options[] = {{const_cast<char*>(cp.c_str()), nullptr}, {const_cast<char*>("-Xcheck:jni"), nullptr}};
-    JavaVMInitArgs args{JNI_VERSION_1_8, 2, options, JNI_FALSE};
+    static std::vector<std::string> strings = {"-Djava.class.path=" + classes, "-Xcheck:jni"};
+    if (const char* extra = std::getenv("PHX_JVM_OPTS")) {
+        std::istringstream in(extra);
+        for (std::string opt; in >> opt;) strings.push_back(opt);
+    }
+    std::vector<JavaVMOption> options;
+    for (auto& s : strings) options.push_back({s.data(), nullptr});
+    JavaVMInitArgs args{JNI_VERSION_1_8, static_cast<jint>(options.size()), options.data(), JNI_FALSE};
     JNIEnv* env = nullptr;
     if (JNI_CreateJavaVM(vm, reinterpret_cast<void**>(&env), &args) != JNI_OK) phx::fatal("cannot start the JVM");
     return env;
@@ -168,7 +176,9 @@ int main(int argc, char** argv) {
     jstring apk = env->NewStringUTF(argv[4]);
     env->CallStaticVoidMethod(harness, run, apk, kWidth, kHeight);
     check(env, "phx.Harness.run");
-    vm->DestroyJavaVM();
+    // Not DestroyJavaVM: it waits for every attached thread, and the game's own threads never end.
+    std::fflush(nullptr);
+    std::_Exit(0);
 #endif
     return 0;
 }

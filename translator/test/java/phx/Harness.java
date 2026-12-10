@@ -14,11 +14,32 @@ public class Harness {
         System.out.println("harness: nativeInit(" + width + ", " + height + ")");
         Cocos2dxRenderer.nativeInit(width, height, GameActivity.instance, new android.opengl.GLSurfaceView());
         int frames = Integer.getInteger("phx.frames", 120);
+        int every = Integer.getInteger("phx.every", 30);
         String out = System.getProperty("phx.out", "frames");
         new java.io.File(out).mkdirs();
+        // Taps: -Dphx.taps=FRAME:X:Y,FRAME:X:Y... (pixels of the 1350x612 view); each lasts 6 frames.
+        java.util.Map<Integer, float[]> down = new java.util.HashMap<>(), up = new java.util.HashMap<>();
+        for (String tap : System.getProperty("phx.taps", "").split(",")) {
+            if (tap.isEmpty()) continue;
+            String[] f = tap.split(":");
+            float[] xy = {Float.parseFloat(f[1]), Float.parseFloat(f[2])};
+            down.put(Integer.parseInt(f[0]), xy);
+            up.put(Integer.parseInt(f[0]) + 6, xy);
+        }
+        long start = System.nanoTime();
         for (int i = 1; i <= frames; i++) {
+            if (down.containsKey(i)) {
+                System.out.println("harness: tap at " + down.get(i)[0] + "," + down.get(i)[1] + ", frame " + i);
+                Cocos2dxRenderer.nativeTouchesBegin(0, down.get(i)[0], down.get(i)[1]);
+            }
+            if (up.containsKey(i)) Cocos2dxRenderer.nativeTouchesEnd(0, up.get(i)[0], up.get(i)[1]);
             Cocos2dxRenderer.nativeRender();
-            if (i % 30 == 0) {
+            // 60 frames a second, as on the phone: the game measures time by the clock, not by frames.
+            long ahead = start + i * 16_666_667L - System.nanoTime();
+            if (ahead > 0) {
+                try { Thread.sleep(ahead / 1_000_000, (int) (ahead % 1_000_000)); } catch (InterruptedException e) { return; }
+            }
+            if (i % every == 0) {
                 saveFrame(out + "/frame" + i + ".ppm");
                 System.out.println("harness: frame " + i);
             }
