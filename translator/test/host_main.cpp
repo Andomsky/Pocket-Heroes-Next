@@ -5,7 +5,8 @@
 //   phx_host libgame.so --jvm CLASSES APK     also start a JVM with the stand-in Java classes in CLASSES,
 //                                             call JNI_OnLoad, register the natives and run phx.Harness;
 //                                             with PHX_PROBE_PRICES=1 it then prints what the engine knows
-//                                             about every Google Play item (id, names, price, hero)
+//                                             about every Google Play item (id, names, price, hero),
+//                                             with PHX_PROBE_KEYS=1 the save keys per UserDataType
 #ifdef PHX_WITH_JVM
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
@@ -87,6 +88,16 @@ void probe_prices(const phx::GuestLibrary& lib) {
         std::printf("probe %2u %-45s item=%-20s dollar=%-22s game=%-22s price=%-7s team=%d\n", i, id.c_str(),
                     item.c_str(), dollar.c_str(), game.c_str(), price.c_str(), team);
     }
+}
+
+// PHX_PROBE_KEYS=1: the save keys of UserDataManager by UserDataType, to read what the engine stores.
+void probe_keys(const phx::GuestLibrary& lib) {
+    phx::gaddr udm = static_cast<phx::gaddr>(phx::call_guest(lib.symbol("_ZN15UserDataManager11getInstanceEv"), {}));
+    phx::gaddr prefix = lib.symbol("_ZN15UserDataManager15HERO_PREFIX_KEYE");
+    std::printf("probe HERO_PREFIX_KEY %s\n", prefix ? guest_string(prefix).c_str() : "?");
+    for (std::uint32_t t = 0; t < 96; t++)
+        std::printf("probe key %u %s\n", t, phx::gstr(static_cast<phx::gaddr>(phx::call_guest(
+                    lib.symbol("_ZN15UserDataManager6getKeyE12UserDataType"), {udm, t}))));  // const char*
 }
 
 // An off-screen GLES 2 context on Mesa (llvmpipe without a GPU), current on this thread.
@@ -231,6 +242,7 @@ int main(int argc, char** argv) {
     env->CallStaticVoidMethod(harness, run, apk, kWidth, kHeight);
     check(env, "phx.Harness.run");
     if (std::getenv("PHX_PROBE_PRICES")) probe_prices(lib);
+    if (std::getenv("PHX_PROBE_KEYS")) probe_keys(lib);
     // Not DestroyJavaVM: it waits for every attached thread, and the game's own threads never end.
     std::fflush(nullptr);
     std::_Exit(0);
