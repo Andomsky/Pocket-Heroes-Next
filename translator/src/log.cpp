@@ -16,10 +16,14 @@ static void (*g_fatal_context)(char*, unsigned) = nullptr;
 void set_last_words_file(const char* path) { std::snprintf(g_last_words, sizeof g_last_words, "%s", path); }
 void set_fatal_context(void (*describe)(char*, unsigned)) { g_fatal_context = describe; }
 
+#ifndef PHX_BUILD_ID
+#define PHX_BUILD_ID "dev"
+#endif
+
 void last_words(const char* text) {
     if (!g_last_words[0]) return;
     if (FILE* f = std::fopen(g_last_words, "a")) {
-        std::fprintf(f, "%s\n", text);
+        std::fprintf(f, "[translator %s]\n%s\n", PHX_BUILD_ID, text);
         std::fclose(f);
     }
 }

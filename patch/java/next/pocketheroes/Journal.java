@@ -144,6 +144,10 @@ final class Journal {
             p.edit().putLong("journal_seen_exit", time).apply();
             boolean reported = false;
             for (int r : REPORTED_EXITS) reported |= r == reason;
+            int status = (Integer) info.getClass().getMethod("getStatus").invoke(info);
+            if (reason == 2 && status == 9) {
+                reported = false;  // SIGKILL: the system or the player closed the game, not a crash
+            }
             if (!reported) {
                 return null;
             }
@@ -155,7 +159,7 @@ final class Journal {
     }
 
     private static String header(Context c) {
-        return "Pocket Heroes Next test build\n"
+        return "Pocket Heroes Next test build " + Flags.BUILD_ID + "\n"
                 + "device: " + Build.MANUFACTURER + " " + Build.MODEL + "\n"
                 + "android: " + Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + ")\n\n";
     }
