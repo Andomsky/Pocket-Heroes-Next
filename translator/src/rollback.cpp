@@ -37,8 +37,8 @@ struct Text {
 
 const Text kScrollText = {{1, 1, 1, 1, 1}, {"Undo", "取消", "Откат", "Späť", "Zurück"}};
 // zh: the title font has 27 glyphs only, so the zh title is drawn with the button font (TitleLabelHook).
-const Text kScreenTitle = {{0, 1, 0, 0, 0}, {"Revert", "取消轉職", "Откатить", "Vrátiť", "Zurücksetzen"}};
-const Text kPopupTitle = {{1, 1, 1, 1, 1}, {"Revert", "取消轉職", "Откат", "Vrátiť", "Zurücksetzen"}};
+const Text kScreenTitle = {{0, 1, 0, 0, 0}, {"Revert", "取消轉職", "Откатить", "Vrátiť", "Rückgängig"}};
+const Text kPopupTitle = {{1, 1, 1, 1, 1}, {"Revert", "取消轉職", "Откат", "Vrátiť", "Rückgängig"}};
 const Text kQuestion = {
     {3, 3, 3, 3, 3},
     {"Demote this hero? Talents learned after the promotion will be lost.",
@@ -46,11 +46,12 @@ const Text kQuestion = {
      "Желаете понизить героя? Таланты, изученные после повышения, пропадут.",
      "Vrátiť hrdinu späť? Talenty naučené po konverzii sa stratia.",
      "Diesen Helden zurückstufen? Nach dem Umwandeln erlernte Talente gehen verloren."}};
-const Text kConfirmButton = {{1, 1, 1, 1, 1}, {"Demote", "取消轉職", "Понизить", "Vrátiť", "Zurückstufen"}};
+// de: the game's own popup_confirm ("OK"), as a German verb for "demote" is wider than the button.
+const Text kConfirmButton = {{1, 1, 1, 1, 1}, {"Demote", "取消轉職", "Понизить", "Vrátiť", "OK"}};
 const Text kWeaponText = {
     {3, 3, 3, 3, 3},
     {"The promoted weapon went to your bag; the starting weapon is equipped.",
-     "武器已放入背包，已自動裝備原來的武器。",
+     "武器已放入背包，已裝備原來的武器。",
      "Оружие повышения убрано в сумку, выдано стартовое оружие.",
      "Zbraň je v taške, štartovacia zbraň je použitá.",
      "Die Waffe liegt jetzt in der Tasche, die Startwaffe ist ausgerüstet."}};
@@ -244,12 +245,9 @@ bool rollback_data(int promoted, int base, gaddr bagged) {
     if (had_weapon) {
         std::memcpy(g2h(bagged), g2h(gear), 24);
         call("_ZN15UserDataManager16addGearInfoToBagERK8GearInfo", {u, gear});
+        // The base hero's starting weapon exactly as the game first gives it: its own type, quality and
+        // effect, no upgrades (the owner's choice; the promotion instead passes a better quality on).
         call("_ZN15GameDataManager18getHeroFirstWeaponEi", {first, g, B});
-        if (s32(r32(first + 0x10)) < s32(r32(gear + 0x10))) {  // keep the upgrades, as the promotion does
-            w32(first + 0x8, r32(gear + 0x8));
-            w32(first + 0xc, r32(gear + 0xc));
-            w32(first + 0x10, r32(gear + 0x10));
-        }
         call("_ZN15UserDataManager15setHeroGearInfoEi12GearPartTypeRK8GearInfo", {u, B, 0, first});
     } else {
         set_int(gear_key(base, 0), -1);  // its pre-promotion weapon went to the bag back then
