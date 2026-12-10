@@ -47,10 +47,18 @@ public final class Patch {
         return c.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
     }
 
-    // --- Refusal window -------------------------------------------------
+    // --- Purchases ------------------------------------------------------
 
-    /** Replaces DHGooglePaymentUtil.purchase: no Google Play payments any more. */
+    /**
+     * Replaces DHGooglePaymentUtil.purchase: no Google Play payments any more. Test builds hand the item over
+     * for free through the checkout window, so testers can reach every level quickly; the final build refuses.
+     */
     public static void purchase(String sku, String payload) {
+        if (Flags.TEST_BUILD) {
+            Log.i(TAG, "checkout: " + sku);
+            Checkout.show(activity, sku, payload);
+            return;
+        }
         Log.i(TAG, "purchase refused: " + sku);
         Refusal.show(activity, Refusal.PURCHASE);
     }
@@ -93,10 +101,13 @@ public final class Patch {
 
     // --- Video rewards --------------------------------------------------
 
-    /** Replaces BEUtil.isVideoAdAvailable: at most 5 rewards in any 5 hours. */
+    /** Replaces BEUtil.isVideoAdAvailable: at most 5 rewards in any 5 hours; no limit in test builds. */
     public static boolean isVideoAvailable() {
         if (activity == null) {
             return false;
+        }
+        if (Flags.TEST_BUILD) {
+            return true;
         }
         return recentVideoRewards(System.currentTimeMillis()).size() < VIDEO_REWARDS_PER_WINDOW;
     }

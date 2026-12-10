@@ -35,6 +35,7 @@ def literals(text):
 def load_spec():
     refusal = open(os.path.join(JAVA, 'Refusal.java'), encoding='utf-8').read()
     window = open(os.path.join(JAVA, 'RefusalWindow.java'), encoding='utf-8').read()
+    window += open(os.path.join(JAVA, 'GameLayer.java'), encoding='utf-8').read()  # DIM, DESIGN_W/H
     texts = {'purchase': literals(java_strings(refusal, 'PURCHASE_TEXT')),
              'offers': literals(java_strings(refusal, 'OFFERS_TEXT'))}
     ok = literals(java_strings(refusal, 'OK_TEXT'))

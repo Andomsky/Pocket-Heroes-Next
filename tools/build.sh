@@ -3,7 +3,8 @@
 #
 #   tools/build.sh [--final] [--target-sdk N]
 #
-# Without --final it makes a test build (keeps a journal and offers to share it after a crash).
+# Without --final it makes a test build: it keeps a journal and offers to share it after a crash, real-money
+# items are free through the checkout window, and video rewards have no limit.
 #
 # Environment:
 #   ORIGINAL_APK   original Pocket Heroes 2.0.5 APK (default: original/Pocket-Heroes-v2.0.5.apk)
@@ -100,6 +101,7 @@ echo "== patch: game code and manifest"
 python3 -I "$ROOT/tools/patch_smali.py" "$WORK/decoded"
 python3 -I "$ROOT/tools/patch_native.py" "$WORK/decoded"
 python3 -I "$ROOT/tools/refusal_window.py" check "$WORK/decoded/assets"
+python3 -I "$ROOT/tools/checkout_window.py" check "$WORK/decoded/assets"
 
 echo "== translator: libphx.so for arm64-v8a"
 "$ROOT/translator/deps.sh"

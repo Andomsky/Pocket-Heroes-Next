@@ -61,6 +61,38 @@ final class GameAssets {
         return b;
     }
 
+    /** A game data file (public/config/...xml): an 8-byte magic instead of "<?xml ve", the rest XORed like images. */
+    static String config(AssetManager am, String path) throws IOException {
+        byte[] d = read(am, path);
+        byte[] head = "<?xml ve".getBytes("UTF-8");
+        if (d.length < head.length) throw new IOException("short config " + path);
+        for (int i = head.length; i < d.length; i++) d[i] ^= KEY[i % KEY.length];
+        System.arraycopy(head, 0, d, 0, head.length);
+        return new String(d, "UTF-8");
+    }
+
+    /**
+     * Draws b stretched to dst keeping its corners: the outer `inset` source pixels on every side are the frame,
+     * drawn at `scale`; the middle stretches.
+     */
+    static void nine(Canvas c, Bitmap b, int inset, RectF dst, float scale, Paint p) {
+        int w = b.getWidth(), h = b.getHeight();
+        int[] sx = {0, inset, w - inset, w}, sy = {0, inset, h - inset, h};
+        float d = inset * scale;
+        float[] dx = {dst.left, dst.left + d, dst.right - d, dst.right};
+        float[] dy = {dst.top, dst.top + d, dst.bottom - d, dst.bottom};
+        Rect src = new Rect();
+        RectF out = new RectF();
+        for (int i = 0; i < 3; i++) {
+            for (int j = 0; j < 3; j++) {
+                src.set(sx[j], sy[i], sx[j + 1], sy[i + 1]);
+                // Half a pixel of overlap hides seams between the pieces.
+                out.set(dx[j] - 0.5f, dy[i] - 0.5f, dx[j + 1] + 0.5f, dy[i + 1] + 0.5f);
+                c.drawBitmap(b, src, out, p);
+            }
+        }
+    }
+
     /** One frame of a TexturePacker sheet (plist format 2), e.g. frame("release/plist/popupBase.plist", "UI/popup_bg.png"). */
     static Bitmap frame(AssetManager am, String plist, String name) throws IOException {
         String s = new String(read(am, plist), "UTF-8");

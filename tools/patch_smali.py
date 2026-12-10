@@ -163,7 +163,7 @@ def patch_smali(root: Path):
         s.stub(name)
     s.save(); edits += 13
 
-    # Real-money purchases: the refusal window instead of Google Play.
+    # Real-money purchases: the refusal window (final build) or the free checkout (test builds) instead of Google Play.
     s = Smali(root, "com/droidhang/pay/DHGooglePaymentUtil")
     s.replace("purchase", f"({STR}{STR})V", 0, [call("purchase", STR + STR, regs="p0, p1"), "return-void"])
     s.save(); edits += 1

@@ -3,7 +3,9 @@
 //   phx_host libgame.so --missing             imports without a host implementation
 //   phx_host libgame.so                       load and run the constructors
 //   phx_host libgame.so --jvm CLASSES APK     also start a JVM with the stand-in Java classes in CLASSES,
-//                                             call JNI_OnLoad, register the natives and run phx.Harness
+//                                             call JNI_OnLoad, register the natives and run phx.Harness;
+//                                             with PHX_PROBE_PRICES=1 it then prints what the engine knows
+//                                             about every Google Play item (id, names, price, hero)
 #ifdef PHX_WITH_JVM
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
@@ -46,6 +48,36 @@ JNIEnv* start_jvm(const std::string& classes, JavaVM** vm) {
     JNIEnv* env = nullptr;
     if (JNI_CreateJavaVM(vm, reinterpret_cast<void**>(&env), &args) != JNI_OK) phx::fatal("cannot start the JVM");
     return env;
+}
+
+// A std::string the game returned (old libstdc++: the object is one pointer to the characters).
+std::string guest_string(phx::gaddr obj) { return phx::gstr(phx::r32(obj)); }
+
+// Calls a PriceManager method that returns std::string: ARM passes the result's address in r0, `this` in r1.
+std::string price_string(const phx::GuestLibrary& lib, const char* fn, phx::gaddr pm, std::uint32_t arg) {
+    phx::gaddr out = phx::galloc(4);
+    phx::call_guest(lib.symbol(fn), {out, pm, arg});
+    return guest_string(out);
+}
+
+void probe_prices(const phx::GuestLibrary& lib) {
+    phx::gaddr gdm = static_cast<phx::gaddr>(phx::call_guest(lib.symbol("_ZN15GameDataManager11getInstanceEv"), {}));
+    for (std::uint32_t t = 0; t < 10; t++)
+        std::printf("probe team %u role %s\n", t,
+                    price_string(lib, "_ZN15GameDataManager21getHeroRoleKeyByIndexEi", gdm, t).c_str());
+    phx::gaddr pm = static_cast<phx::gaddr>(phx::call_guest(lib.symbol("_ZN12PriceManager11getInstanceEv"), {}));
+    for (std::uint32_t i = 0; i < 43; i++) {
+        std::string id = price_string(lib, "_ZN12PriceManager16getItemIdByIndexEi", pm, i);
+        std::string item = price_string(lib, "_ZN12PriceManager14getPayItemNameE11DHPaymentID", pm, i);
+        std::string dollar = price_string(lib, "_ZN12PriceManager16getPayDollarNameE11DHPaymentID", pm, i);
+        std::string game = price_string(lib, "_ZN12PriceManager14getPayGameNameE11DHPaymentID", pm, i);
+        phx::gaddr key = phx::gstrdup(dollar.c_str());
+        std::string price = price_string(lib, "_ZN12PriceManager20getDollarPriceStringEPKc", pm, key);
+        auto team = static_cast<std::int32_t>(
+            phx::call_guest(lib.symbol("_ZN12PriceManager17getTeamIndexByPidE11DHPaymentID"), {pm, i}));
+        std::printf("probe %2u %-45s item=%-20s dollar=%-22s game=%-22s price=%-7s team=%d\n", i, id.c_str(),
+                    item.c_str(), dollar.c_str(), game.c_str(), price.c_str(), team);
+    }
 }
 
 // An off-screen GLES 2 context on Mesa (llvmpipe without a GPU), current on this thread.
@@ -176,6 +208,7 @@ int main(int argc, char** argv) {
     jstring apk = env->NewStringUTF(argv[4]);
     env->CallStaticVoidMethod(harness, run, apk, kWidth, kHeight);
     check(env, "phx.Harness.run");
+    if (std::getenv("PHX_PROBE_PRICES")) probe_prices(lib);
     // Not DestroyJavaVM: it waits for every attached thread, and the game's own threads never end.
     std::fflush(nullptr);
     std::_Exit(0);
