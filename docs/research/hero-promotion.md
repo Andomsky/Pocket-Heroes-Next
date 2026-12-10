@@ -100,6 +100,7 @@
 
 - `showTransHeros(слот)` @0x31f58c: r5 = this. `getSelectedHeros(udm, vec)` @0x31f5be → `hero = vec[слот]`. Варианты `getTransferHeroIndex(hero, 0/1)` @0x31f5d2/@0x31f5e0. `handleHeroTransferBegin(hero)` @0x31f61a. Анимации `[вариант 0, hero, вариант 1]` в `+0x138/+0x13c/+0x140`.
 - `handleHeroTransferBegin(h)`: если `udm[0]` уже 1 — ничего. Иначе `udm[0] = 1`, `udm[4]`, `udm[8]` = варианты 0 и 1, и `retainHeroJson(vocation)` для каждого. `handleHeroTransferEnd` (вызов в `~UITransLayer` @0x31f140, this в r6): `udm[0] = 0` и `releaseHeroJson` для `udm[4]` и `udm[8]`. Повышение подменяет в `udm[4/8]` нового героя старым: в итоге у нового героя +1 ссылка, у старого −1. Откат должен дать зеркально: базовому +1, повышенному −1.
+- Проверено на стенде: анимацию героя можно создать, только пока его скелет загружен (`retainHeroJson`), иначе `createWithKey` не находит данные («SkeletonData key: paladin is not find») и игра падает в `setHeroSkinByIndex`. Скелеты героев в командах держатся загруженными; базовый герой после повышения (и после перезапуска) — нет. Экрану отката нужно загрузить скелет базового героя до `showTransHeros` и отпустить, если откат не сделан.
 - `hideOutShowIn` @0x31f8dc: `showTransHeros`, затенение боковых анимаций, `selected = 1`, `showHeroInfo(false)` @0x31f910, `state = 1`.
 - `showHeroInfo(anim)` @0x31f838: прячет «Детально» (`+0x158`), если `state != 1` или выбран средний герой; пишет имя (`getValueByIndex(0, hero)`) в `+0x150` и описание (`getValueByIndex(2, hero)`) в `+0x154` через vcall `0x1ac` (setString). `setInfoVisible(bool)` @0x31fa40 показывает/прячет `+0x150/+0x154/+0x158` (vcall `0x90`).
 - `ccTouchEnded` @0x31fd38: работает при `state == 1`; выбор героя — `HeroBigContainsPoint` @0x31fd94 и @0x31fda8 (третий @0x31fdb4 вызывается, только если первые вернули истину).
@@ -129,7 +130,7 @@
 | `popWeaponYes` @0x31ee62 `UITalentLayer::create` | `create(слот, false)` |
 | `~UITransLayer` @0x31f140 `handleHeroTransferEnd` | после оригинала выключить режим |
 
-По «Понизить» (`fn`): сумка полна → `UIPopup::popupBagFull(экран)`; `DecreaseCrystal(100, 0x16)` не прошёл → `popBankHint(экран, false, 100)`; иначе откат данных, `UpdateCrystalLabel`, `state = 4`, выключить «Детально», `retainHeroJson(a1)` и `releaseHeroJson(a2)`, `popWeapon(экран)`.
+По «Понизить» (`fn`): сумка полна → `UIPopup::popupBagFull(экран)`; `DecreaseCrystal(100, 0x16)` не прошёл → `popBankHint(экран, false, 100)`; иначе откат данных, `UpdateCrystalLabel`, `state = 4`, выключить «Детально», `releaseHeroJson(a2)`, `popWeapon(экран)`. Скелет a1 загружается при открытии экрана (`retainHeroJson`); после отката эта ссылка остаётся как ссылка команды, без отката — отпускается в `~UITransLayer`.
 
 Откат данных a2 → a1:
 1. Команда: в слоте с a2 поставить a1, состояние не менять.
@@ -140,3 +141,35 @@
 6. Кэш бонусов: запись a1 обнулить и пересчитать по маскам, как `init`; запись a2 обнулить.
 7. Автоумения: `isHeroAuto(a1) != isHeroAuto(a2)` → `resetHeroAuto(a1)`; `isHeroAuto(a2)` → `resetHeroAuto(a2)`; `isUnlockHeroAuto(a2)` → `unlockHeroAuto(a1)`.
 8. `ConquerManager::handleHeroTransfer(a2, a1)`.
+
+## Состояние работы и проверка на стенде (2026-12-10, конец сессии)
+
+Сделано (коммит после этой записи):
+- `translator/src/hooks.{h,cpp}`: перехваты вызовов и входов (`svc` вместо `bl`), `hooked_library()` для обработчиков. Вызов в `android_main.cpp` и `test/host_main.cpp` сразу после `load_library`.
+- `translator/src/rollback.cpp`: весь откат по плану выше, 21 перехват. На стенде все 21 ставятся («21 hooks applied»), сборка без предупреждений. Функции для `std::function` игры — заглушки импорта `phx.rollback.fn_manager` / `phx.rollback.fn_invoke`.
+- Тексты выбраны и записаны в `rollback.cpp` (структура `Text {font[5], s[5]}`, порядок en, zh, ru, sk, de):
+  - свиток: Undo / 取消 / Откат / Späť / Zurück. Ширина в шрифте: «Откат» 67, «Новый» 82; Undo 68, New 58; Zurück 108;
+  - заголовок экрана: Revert / 取消轉職 / Откатить / Vrátiť / Zurücksetzen. Для zh шрифт кнопок, потому что в zh_cartoonist_45 всего 27 иероглифов;
+  - заголовок окон: Revert / 取消轉職 / Откат / Vrátiť / Zurücksetzen;
+  - вопрос, кнопка «Понизить» (Demote / 取消轉職 / Понизить / Vrátiť / Zurückstufen) и текст про оружие — как в коде.
+- Стенд: `-Dphx.script=КАДР:КОМАНДА:АРГ;…` (`translator/test/host_main.cpp`, `run_script`). Команды:
+  - `promote:ГЕРОЙ:ВЕТКА` — как игра: Begin → `handleHeroTransfer` → End;
+  - `crystals:N`;
+  - `talent:СЛОТ` — грузит атласы `ui0`/`ui1` (`ResourceManager::loadPlist`) и `reloadUI`, ставит обучение талантам (тип 13) в 7 = пройдено, открывает `UITalentLayer::create(слот, false)`;
+  - `dump:ГЕРОЙ` — опыт, уровень, страница, авто, кристаллы, снаряжение, команды, кэш бонусов.
+  `probe_fonts` удалён: он падал на языке cn.
+
+Рецепт проверки (кадры 1350×612):
+`PHX_JVM_OPTS="-Dphx.frames=480 -Dphx.every=40 -Dphx.taps=330:1270:265,370:1270:265,410:1270:265 -Dphx.script=190:crystals:500;191:promote:1:0;200:talent:0" APK=$PWD/original/Pocket-Heroes-v2.0.5.apk TIMEOUT=300 translator/test/run_host.sh`
+- Кадр 190 — заставка (START в точке 1165,548 ведёт в обучающий бой, там атласов интерфейса нет; таланты в игре открываются только после обучения). Поэтому всё делается с заставки командами стенда.
+- После `promote:1:0` герой 3 (Эрик-паладин) стоит в команде 0. Опыт 12, уровень 16, страница 1, оружие 5 (уровень улучшения 1), часть 2 = 253.
+- Экран талантов героя 3 работает: 5 страниц (точки внизу справа), открывается на 2-й. Стрелка вправо — точка 1270,265, влево — 80,265.
+- Найдено на стенде: скелеты героев команд держатся загруженными (`ResourceManager::preloadUI` делает `retainHeroJson` для всех команд). Без загруженного скелета экран талантов падает. Состояния обучения: `setTutorialState(тип, 7)` = пройдено (13 — таланты, 12 — арсенал, 14 — заклинания, 15 — команда, 18 — достижения).
+
+Осталось:
+1. На стенде дойти до 5-й страницы и проверить свиток «Откат». Затем нажать его, проверить экран (базовый герой посередине, «Откатить», описание, «Детально»), окно с ценой 100 и «Понизить». После нажатия — окно оружия, возврат к талантам и `dump:1`/`dump:3`: команда, снаряжение, опыт и уровень, маски, кэш бонусов, кристаллы −100.
+2. Проверить минимальный уровень героя (`kMinLevel = 1` в `rollback.cpp`): на новой игре посмотреть уровень героя.
+3. `tools/rollback_texts.py check`: проверка глифов текстов из `rollback.cpp` по шрифтам. Таблица шрифтов по языку: en `cartoonist_45/28`, `angrybirds_26/30`; ru/sk/zh — с приставкой `ru_`/`sk_`/`zh_`; de — `de_cartoonist_*`, но `angrybirds_*` английские. Вызвать проверку из `tools/build.sh`, как `checkout_window.py check`.
+4. Собрать APK №8 (`tools/build.sh`), проверить подпись, номер сборки и глифы; коммит, пуш, отправить владельцу.
+5. Сказать владельцу об ошибке игры с +900 опыта (бонус пропадает, если его не хватает на новый уровень) и о решении для отката (отнимаем 900, только если игра их дала). Напомнить проверить APK №7 (портреты на кассе, награда «Поделиться», `GetToken`).
+6. Обновить `docs/plan.md` (этап, тексты) и `GLOSSARY.md`, если появятся новые термины.

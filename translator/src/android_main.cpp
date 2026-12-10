@@ -16,6 +16,7 @@
 
 #include "cpu.h"
 #include "engine_actions.h"
+#include "hooks.h"
 #include "hle/hle.h"
 #include "jni_bridge.h"
 #include "loader.h"
@@ -65,6 +66,7 @@ extern "C" JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void*) {
     phx::cpu_init();
     phx::jni_init(vm);
     g_lib = phx::load_library(file, phx::kImageBase);
+    phx::install_hooks(g_lib);
     phx::set_unwind_table(g_lib.base, g_lib.end, g_lib.exidx, g_lib.exidx_count);
     for (auto& name : g_lib.missing) phx::log(phx::Level::Warn, "no host implementation for %s", name.c_str());
     phx::run_constructors(g_lib);

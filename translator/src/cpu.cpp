@@ -8,6 +8,7 @@
 #include <dynarmic/interface/A32/a32.h>
 #include <dynarmic/interface/A32/config.h>
 
+#include "hooks.h"
 #include "imports.h"
 #include "loader.h"
 #include "log.h"
@@ -173,6 +174,12 @@ void Core::CallSVC(std::uint32_t swi) {
         return;
     default: {
         Call c{r, *jit, swi};
+        // An svc in the game's own code is a hook (hooks.h); import stubs live in low memory.
+        if (r[15] >= kImageBase && r[15] < kImageEnd) {
+            if (!run_hook(c)) fatal("svc #%u in the game's code is not a hook: %s", swi, report(r[15] - 2).c_str());
+            if (thread.exiting) jit->HaltExecution();
+            return;
+        }
         dispatch_import(c);
         if (thread.exiting) jit->HaltExecution();
         return;

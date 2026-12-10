@@ -7,6 +7,7 @@ import org.cocos2dx.lib.Cocos2dxRenderer;
 // Drives the game's natives on the Linux test host, in the order the Android app calls them.
 public class Harness {
     static native void saveFrame(String path);  // implemented by phx_host
+    static native void script(String command);  // implemented by phx_host: test steps, see host_main.cpp
 
     public static void run(String apkPath, int width, int height) {
         System.out.println("harness: nativeSetApkPath(" + apkPath + ")");
@@ -32,6 +33,13 @@ public class Harness {
         // Goblin coins given as the test builds' promo code does: -Dphx.goblin=FRAME:N.
         String[] goblin = System.getProperty("phx.goblin", "").split(":", 2);
         int goblinFrame = goblin.length == 2 ? Integer.parseInt(goblin[0]) : -1;
+        // Test steps run on the engine directly: -Dphx.script=FRAME:CMD:ARG...;FRAME:CMD...
+        java.util.Map<Integer, java.util.List<String>> steps = new java.util.HashMap<>();
+        for (String step : System.getProperty("phx.script", "").split(";")) {
+            if (step.isEmpty()) continue;
+            String[] f = step.split(":", 2);
+            steps.computeIfAbsent(Integer.parseInt(f[0]), k -> new java.util.ArrayList<>()).add(f[1]);
+        }
         long start = System.nanoTime();
         for (int i = 1; i <= frames; i++) {
             if (down.containsKey(i)) {
@@ -46,6 +54,10 @@ public class Harness {
             if (i == goblinFrame) {
                 System.out.println("harness: " + goblin[1] + " goblin coins, frame " + i);
                 next.pocketheroes.Engine.addGoblinCoins(Integer.parseInt(goblin[1]));
+            }
+            for (String step : steps.getOrDefault(i, java.util.Collections.emptyList())) {
+                System.out.println("harness: " + step + ", frame " + i);
+                script(step);
             }
             Cocos2dxRenderer.nativeRender();
             // 60 frames a second, as on the phone: the game measures time by the clock, not by frames.

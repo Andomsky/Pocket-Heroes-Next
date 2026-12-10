@@ -16,6 +16,7 @@
 
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <fstream>
 #include <iterator>
 #include <set>
@@ -25,6 +26,7 @@
 
 #include "cpu.h"
 #include "engine_actions.h"
+#include "hooks.h"
 #include "hle/hle.h"
 #include "jni_bridge.h"
 #include "loader.h"
@@ -131,6 +133,87 @@ const phx::GuestLibrary* g_game = nullptr;
 // next.pocketheroes.Engine.addGoblinCoins(n), as libphx.so implements it.
 void JNICALL add_goblin_coins(JNIEnv* env, jclass, jint n) { phx::add_goblin_coins(*g_game, env, n); }
 
+// phx.Harness.script("CMD:ARG:ARG"): test steps that drive the engine directly (-Dphx.script).
+//   promote:HERO:BRANCH  promotes HERO as the game does after payment (UserDataManager::handleHeroTransfer)
+//   crystals:N           gives N crystals
+//   talent:SLOT          opens the talent page of party slot SLOT
+//   dump:HERO            prints what the save holds for HERO
+void JNICALL run_script(JNIEnv* env, jclass, jstring jcmd) {
+    const char* raw = env->GetStringUTFChars(jcmd, nullptr);
+    std::string cmd = raw;
+    env->ReleaseStringUTFChars(jcmd, raw);
+    std::vector<std::string> a;
+    std::stringstream in(cmd);
+    for (std::string part; std::getline(in, part, ':');) a.push_back(part);
+    auto num = [&](std::size_t i) { return static_cast<std::uint32_t>(i < a.size() ? std::stol(a[i]) : 0); };
+    auto sym = [](const char* name) {
+        phx::gaddr f = g_game->symbol(name);
+        if (!f) phx::fatal("script: no %s", name);
+        return f;
+    };
+    auto call = [&](const char* name, std::initializer_list<std::uint32_t> args) {
+        return static_cast<std::uint32_t>(phx::call_guest(sym(name), args));
+    };
+    phx::NativeFrame frame(env);
+    std::uint32_t udm = call("_ZN15UserDataManager11getInstanceEv", {});
+    std::uint32_t gdm = call("_ZN15GameDataManager11getInstanceEv", {});
+    if (a[0] == "promote") {
+        auto to = call("_ZN15GameDataManager20getTransferHeroIndexEii", {gdm, num(1), num(2)});
+        std::printf("script: promote %u -> %d\n", num(1), static_cast<int>(to));
+        // As UITransLayer and UIConvertLayer do: Begin loads the choices' skeletons, End lets go of the old one.
+        call("_ZN15UserDataManager23handleHeroTransferBeginEi", {udm, num(1)});
+        call("_ZN15UserDataManager18handleHeroTransferEii", {udm, num(1), to});
+        call("_ZN15UserDataManager21handleHeroTransferEndEv", {udm});
+    } else if (a[0] == "crystals") {
+        call("_Z15IncreaseCrystali15DataSourcesTypeb", {num(1), 0x17, 0});
+        std::printf("script: crystals now %d\n", static_cast<int>(call("_ZN15UserDataManager13getGlobalInfoE12UserDataType", {udm, 20})));
+    } else if (a[0] == "talent") {
+        // The talent page draws from the UI atlases ui0 and ui1, which the title screen and the tutorial
+        // battle leave unloaded (the game opens talents only after the tutorial).
+        std::uint32_t rm = call("_ZN15ResourceManager11getInstanceEv", {});
+        call("_ZN15ResourceManager8reloadUIEv", {rm});
+        for (const char* atlas : {"ui0", "ui1"}) {
+            phx::gaddr chars = phx::gstrdup(atlas), rep = phx::galloc(16 + 4), obj = phx::galloc(4);
+            phx::w32(rep, 3); phx::w32(rep + 4, 3); phx::w32(rep + 8, 0);  // a std::string the game may keep
+            std::memcpy(phx::g2h(rep + 12), phx::gstr(chars), 4);
+            phx::w32(obj, rep + 12);
+            call("_ZN15ResourceManager9loadPlistERKSs", {rm, obj});
+        }
+        // The talent tutorial (UserDataType 13) as UITalentLayer::endTutorial2 leaves it: done.
+        call("_ZN15UserDataManager16setTutorialStateE12UserDataTypei", {udm, 13, 7});
+        auto layer = call("_ZN13UITalentLayer6createEib", {num(1), 0});
+        call("_ZN11UIBaseLayer12replaceSceneEPN7cocos2d7CCLayerE", {layer});
+        std::printf("script: talent page of party slot %u\n", num(1));
+    } else if (a[0] == "dump") {
+        auto hero = num(1);
+        auto info = [&](std::uint32_t t) {
+            return static_cast<int>(call("_ZN15UserDataManager11getHeroInfoE12UserDataTypei", {udm, t, hero}));
+        };
+        std::printf("script: hero %u exp %d level %d page %d auto %u crystals %d\n", hero, info(37), info(38), info(40),
+                    call("_ZN15UserDataManager10isHeroAutoEi", {udm, hero}),
+                    static_cast<int>(call("_ZN15UserDataManager13getGlobalInfoE12UserDataType", {udm, 20})));
+        phx::gaddr buf = phx::gcalloc(1, 32);
+        std::printf("script: hero %u gear", hero);
+        for (std::uint32_t part = 0; part < 8; part++) {
+            call("_ZN15UserDataManager15getHeroGearInfoEi12GearPartType", {buf, udm, hero, part});
+            std::printf(" %d/%d", static_cast<int>(phx::r32(buf)), static_cast<int>(phx::r32(buf + 0x10)));
+        }
+        std::printf("\nscript: team");
+        for (std::uint32_t slot = 0; slot < 10; slot++) {
+            call("_ZN15UserDataManager15getHeroTeamInfoEi", {buf, udm, slot});
+            std::printf(" %d/%d", static_cast<int>(phx::r32(buf)), static_cast<int>(phx::r32(buf + 4)));
+        }
+        phx::gaddr rec = phx::r32(udm + 0x10) + (hero - 1) * 28;
+        std::printf("\nscript: hero %u talent bonuses", hero);
+        for (int i = 0; i < 7; i++) std::printf(" %d", static_cast<int>(phx::r32(rec + i * 4)));
+        std::printf("\n");
+        phx::gfree(buf);
+    } else {
+        phx::fatal("script: unknown command %s", cmd.c_str());
+    }
+    std::fflush(stdout);
+}
+
 // phx.Harness.saveFrame(path): the current frame as a binary PPM.
 void JNICALL save_frame(JNIEnv* env, jclass, jstring jpath) {
     EGLint w = 0, h = 0;
@@ -185,10 +268,12 @@ int main(int argc, char** argv) {
     phx::cpu_init();
     if (vm) phx::jni_init(vm);
     phx::GuestLibrary lib = phx::load_library(file, phx::kImageBase);
+    int hooks = phx::install_hooks(lib);
     phx::set_unwind_table(lib.base, lib.end, lib.exidx, lib.exidx_count);
     std::set<std::string> missing(lib.missing.begin(), lib.missing.end());
     std::printf("loaded at %08x-%08x, %zu constructors, %zu imports without a host implementation\n",
                 lib.base, lib.end, lib.init_array.size(), missing.size());
+    std::printf("%d hooks applied\n", hooks);
     if (mode == "--missing") {
         for (auto& m : missing) std::printf("  %s\n", m.c_str());
         return 0;
@@ -225,8 +310,10 @@ int main(int argc, char** argv) {
     jclass harness = env->FindClass("phx/Harness");
     check(env, "FindClass(phx/Harness)");
     JNINativeMethod host_natives[] = {{const_cast<char*>("saveFrame"), const_cast<char*>("(Ljava/lang/String;)V"),
-                                       reinterpret_cast<void*>(&save_frame)}};
-    env->RegisterNatives(harness, host_natives, 1);
+                                       reinterpret_cast<void*>(&save_frame)},
+                                      {const_cast<char*>("script"), const_cast<char*>("(Ljava/lang/String;)V"),
+                                       reinterpret_cast<void*>(&run_script)}};
+    env->RegisterNatives(harness, host_natives, 2);
     check(env, "RegisterNatives(phx/Harness)");
     g_game = &lib;
     jclass engine = env->FindClass("next/pocketheroes/Engine");
