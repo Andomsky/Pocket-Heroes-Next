@@ -136,10 +136,12 @@ void JNICALL add_goblin_coins(JNIEnv* env, jclass, jint n) { phx::add_goblin_coi
 // phx.Harness.script("CMD:ARG:ARG"): test steps that drive the engine directly (-Dphx.script).
 //   promote:HERO:BRANCH  promotes HERO as the game does after payment (UserDataManager::handleHeroTransfer)
 //   crystals:N           gives N crystals
+//   lang:N               switches the game's language (DHLanguageType: 0 en, 2 ru, 3 sk, 4 de, 5 zh)
 //   talent:SLOT          opens the talent page of party slot SLOT
 //   mask:HERO:PAGE:BITS  sets the learned talents of a talent page (the bonus cache is left as it was)
 //   dump:HERO            prints what the save holds for HERO, and its starting weapon
 //   zero:HERO            zeroes HERO's talent bonus record
+//   fillbag              puts starting weapons of hero 1 in the bag until it is full
 //   reinit               runs UserDataManager::init again: it appends 30 new bonus records but sums the
 //                        team's bonuses into the first 30, on top of what they hold (zero them first)
 void JNICALL run_script(JNIEnv* env, jclass, jstring jcmd) {
@@ -192,6 +194,9 @@ void JNICALL run_script(JNIEnv* env, jclass, jstring jcmd) {
     } else if (a[0] == "crystals") {
         call("_Z15IncreaseCrystali15DataSourcesTypeb", {num(1), 0x17, 0});
         std::printf("script: crystals now %d\n", static_cast<int>(call("_ZN15UserDataManager13getGlobalInfoE12UserDataType", {udm, 20})));
+    } else if (a[0] == "lang") {
+        call("_ZN15UserDataManager15setLanguageTypeE14DHLanguageType", {udm, num(1)});  // reloads fonts, strings
+        std::printf("script: language %u\n", num(1));
     } else if (a[0] == "talent") {
         // The talent page draws from the UI atlases ui0 and ui1, which the title screen and the tutorial
         // battle leave unloaded (the game opens talents only after the tutorial).
@@ -212,6 +217,13 @@ void JNICALL run_script(JNIEnv* env, jclass, jstring jcmd) {
     } else if (a[0] == "mask") {
         call("_ZN7dhPrefs13setEncryptIntERKSsi", {save_key(num(1), mask_type, static_cast<int>(num(2))), num(3)});
         std::printf("script: hero %u page %u talents %u\n", num(1), num(2), num(3));
+    } else if (a[0] == "fillbag") {
+        phx::gaddr gear = phx::gcalloc(1, 24);
+        call("_ZN15GameDataManager18getHeroFirstWeaponEi", {gear, gdm, 1});
+        int added = 0;
+        for (; added < 200 && !call("_ZN15UserDataManager9isBagFullEv", {udm}); added++)
+            call("_ZN15UserDataManager16addGearInfoToBagERK8GearInfo", {udm, gear});
+        std::printf("script: %d weapons put in the bag, full %u\n", added, call("_ZN15UserDataManager9isBagFullEv", {udm}));
     } else if (a[0] == "zero") {
         std::memset(phx::g2h(phx::r32(udm + 0x10) + (num(1) - 1) * 28), 0, 28);
         std::printf("script: hero %u talent bonuses zeroed\n", num(1));
