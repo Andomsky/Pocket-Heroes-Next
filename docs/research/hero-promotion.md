@@ -142,6 +142,21 @@
 7. Автоумения: `isHeroAuto(a1) != isHeroAuto(a2)` → `resetHeroAuto(a1)`; `isHeroAuto(a2)` → `resetHeroAuto(a2)`; `isUnlockHeroAuto(a2)` → `unlockHeroAuto(a1)`.
 8. `ConquerManager::handleHeroTransfer(a2, a1)`.
 
+### Шрифты игры по языку и типу
+
+`ResourceManager::getFontFullPath(DHBMFontType)` @0x28b694 берёт имя из таблицы @0x6f2194: `names[язык · 6 + тип]`, язык — `UserDataManager::getLanguageType()` (`udm + 0xc`).
+
+| Язык | 0 | 1 | 2 | 3 | 4 | 5 |
+|---|---|---|---|---|---|---|
+| 0 en | cartoonist_45 | cartoonist_28 | angrybirds_26 | angrybirds_30 | angrybirds_30 | angrybirds_30 |
+| 1 cn | cn_cartoonist_45 | cn_cartoonist_28 | cn_angrybirds_26 | cn_angrybirds_30 | cn_angrybirds_30_story | cn_angrybirds_30_new |
+| 2 ru | ru_cartoonist_45 | ru_cartoonist_28 | ru_angrybirds_26 | ru_angrybirds_30 | ru_angrybirds_30 | ru_angrybirds_30 |
+| 3 sk | sk_… | sk_… | sk_… | sk_… | sk_angrybirds_30 | sk_angrybirds_30 |
+| 4 de | de_cartoonist_45 | de_cartoonist_28 | angrybirds_26 | angrybirds_30 | angrybirds_30 | angrybirds_30 |
+| 5 zh | zh_cartoonist_45 | zh_cartoonist_28 | zh_angrybirds_26 | zh_angrybirds_30 | zh_angrybirds_30_story | zh_angrybirds_30_new |
+
+Файлов `cn_*` в APK нет, то есть язык 1 в этой версии не используется. Китайский — это язык 5 (`zh_*`).
+
 ## Состояние работы и проверка на стенде (2026-12-10, конец сессии)
 
 Сделано (коммит после этой записи):
@@ -185,7 +200,7 @@
 Осталось:
 1. На стенде нажать свиток «Откат». Затем нажать его, проверить экран (базовый герой посередине, «Откатить», описание, «Детально»), окно с ценой 100 и «Понизить». После нажатия — окно оружия, возврат к талантам и `dump:1`/`dump:3`: команда, снаряжение, опыт и уровень, маски, кэш бонусов, кристаллы −100.
 2. Проверить минимальный уровень героя (`kMinLevel = 1` в `rollback.cpp`): на новой игре посмотреть уровень героя.
-3. `tools/rollback_texts.py check`: проверка глифов текстов из `rollback.cpp` по шрифтам. Таблица шрифтов по языку: en `cartoonist_45/28`, `angrybirds_26/30`; ru/sk/zh — с приставкой `ru_`/`sk_`/`zh_`; de — `de_cartoonist_*`, но `angrybirds_*` английские. Вызвать проверку из `tools/build.sh`, как `checkout_window.py check`.
+3. ~~`tools/rollback_texts.py check`~~ — сделано: читает структуры `Text` из `rollback.cpp` и проверяет глифы по таблице шрифтов игры; вызывается из `tools/build.sh`. Все 6 текстов проходят; подмена «Откат» на «Отк€т» ловится.
 4. Собрать APK №8 (`tools/build.sh`), проверить подпись, номер сборки и глифы; коммит, пуш, отправить владельцу.
 5. Сказать владельцу об ошибке игры с +900 опыта (бонус пропадает, если его не хватает на новый уровень) и о решении для отката (отнимаем 900, только если игра их дала). Напомнить проверить APK №7 (портреты на кассе, награда «Поделиться», `GetToken`).
 6. Обновить `docs/plan.md` (этап, тексты) и `GLOSSARY.md`, если появятся новые термины.

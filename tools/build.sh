@@ -102,6 +102,7 @@ python3 -I "$ROOT/tools/patch_smali.py" "$WORK/decoded"
 python3 -I "$ROOT/tools/patch_native.py" "$WORK/decoded"
 python3 -I "$ROOT/tools/refusal_window.py" check "$WORK/decoded/assets"
 python3 -I "$ROOT/tools/checkout_window.py" check "$WORK/decoded/assets"
+python3 -I "$ROOT/tools/rollback_texts.py" check "$WORK/decoded/assets"
 
 echo "== translator: libphx.so for arm64-v8a"
 "$ROOT/translator/deps.sh"
