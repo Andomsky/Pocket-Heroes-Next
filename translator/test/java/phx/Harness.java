@@ -26,6 +26,9 @@ public class Harness {
             down.put(Integer.parseInt(f[0]), xy);
             up.put(Integer.parseInt(f[0]) + 6, xy);
         }
+        // A purchase answered as Google Play did: -Dphx.paid=FRAME:ITEM_ID (e.g. 200:com.droidhang.ph.soffer0).
+        String[] paid = System.getProperty("phx.paid", "").split(":", 2);
+        int paidFrame = paid.length == 2 ? Integer.parseInt(paid[0]) : -1;
         long start = System.nanoTime();
         for (int i = 1; i <= frames; i++) {
             if (down.containsKey(i)) {
@@ -33,6 +36,10 @@ public class Harness {
                 Cocos2dxRenderer.nativeTouchesBegin(0, down.get(i)[0], down.get(i)[1]);
             }
             if (up.containsKey(i)) Cocos2dxRenderer.nativeTouchesEnd(0, up.get(i)[0], up.get(i)[1]);
+            if (i == paidFrame) {
+                System.out.println("harness: paid " + paid[1] + ", frame " + i);
+                com.droidhang.pay.DHGooglePaymentUtil.nPaidOk(paid[1], "");
+            }
             Cocos2dxRenderer.nativeRender();
             // 60 frames a second, as on the phone: the game measures time by the clock, not by frames.
             long ahead = start + i * 16_666_667L - System.nanoTime();

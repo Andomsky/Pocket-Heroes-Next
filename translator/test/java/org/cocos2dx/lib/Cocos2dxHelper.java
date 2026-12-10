@@ -21,9 +21,15 @@ public class Cocos2dxHelper {
     public static float getFloatForKey(String key, float dflt) { return (Float) prefs.getOrDefault(key, dflt); }
     public static double getDoubleForKey(String key, double dflt) { return (Double) prefs.getOrDefault(key, dflt); }
     public static String getStringForKey(String key, String dflt) { return (String) prefs.getOrDefault(key, dflt); }
-    public static void setBoolForKey(String key, boolean v) { prefs.put(key, v); }
-    public static void setIntegerForKey(String key, int v) { prefs.put(key, v); }
-    public static void setFloatForKey(String key, float v) { prefs.put(key, v); }
-    public static void setDoubleForKey(String key, double v) { prefs.put(key, v); }
-    public static void setStringForKey(String key, String v) { prefs.put(key, v); }
+    public static void setBoolForKey(String key, boolean v) { put(key, v); }
+    public static void setIntegerForKey(String key, int v) { put(key, v); }
+    public static void setFloatForKey(String key, float v) { put(key, v); }
+    public static void setDoubleForKey(String key, double v) { put(key, v); }
+    public static void setStringForKey(String key, String v) { put(key, v); }
+
+    // -Dphx.prefs=true prints every setting the game saves.
+    private static void put(String key, Object v) {
+        if (Boolean.getBoolean("phx.prefs")) System.out.println("harness: pref " + key + " = " + v);
+        prefs.put(key, v);
+    }
 }
