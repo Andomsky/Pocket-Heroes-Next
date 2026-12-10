@@ -217,9 +217,11 @@ def patch_smali(root: Path):
 
     # Edit boxes: Patch sees the title and the confirmed text first; test builds take "GetToken N" in the
     # store's promo code box (the promo server is gone), everything else goes to the game unchanged.
+    # Patch also returns the box's length limit: the game gives the promo box 7 letters, too few for the code.
     s = Smali(root, "com/droidhang/uicontrol/DHEditBox")
     for show in ("showEditBox", "showEditBox2"):
-        s.prepend(show, f"({GL}Landroid/app/Activity;{STR}I", [call("editBoxShown", STR, regs="p2")])
+        s.prepend(show, f"({GL}Landroid/app/Activity;{STR}I",
+                  [call("editBoxShown", STR + "I", "I", regs="p2, p3"), "move-result p3"])
     s.replace(r"access\$0", f"({STR})V", 1, [
         call("editBoxText", STR, "Z", regs="p0"), "move-result v0", "if-nez v0, :handled",
         f"invoke-static {{p0}}, Lcom/droidhang/uicontrol/DHEditBox;->onEditBoxClose({STR})V",

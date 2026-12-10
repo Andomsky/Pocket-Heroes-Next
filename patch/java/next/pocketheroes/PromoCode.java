@@ -17,16 +17,33 @@ import java.util.regex.Pattern;
 final class PromoCode {
     /** The most one code gives, far below what the game's coin counter holds. */
     static final int MAX_TOKENS = 1000000;
+    /** Room for "GetToken 1000000" with spaces to spare. */
+    static final int PROMO_LIMIT = 24;
     private static final Pattern GET_TOKEN = Pattern.compile("(?i)get\\s*token\\s*(\\d*)");
 
     /** Title of the edit box on screen, from DHEditBox.showEditBox(2), called on the GL thread. */
     private static volatile String title;
+    /** promo_code_title in the 5 game languages, read once. */
+    private static volatile String[] promoTitles;
 
     private PromoCode() {
     }
 
-    static void onEditBoxShown(String boxTitle) {
+    /**
+     * The game lets the promo code box take 8 letters (UIStoreLayer::onPromo), too few for "GetToken N";
+     * test builds give it PROMO_LIMIT. Every other box keeps the game's limit.
+     */
+    static int onEditBoxShown(String boxTitle, int limit) {
         title = boxTitle;
+        if (!Flags.TEST_BUILD || limit >= PROMO_LIMIT) {
+            return limit;
+        }
+        Activity a = Patch.activity();
+        if (a == null || !isPromoBox(a.getAssets(), boxTitle)) {
+            return limit;
+        }
+        Log.i(Patch.TAG, "promo code: box limit " + limit + " -> " + PROMO_LIMIT);
+        return PROMO_LIMIT;
     }
 
     /** The text the player confirmed, on the GL thread. True when it was ours and the game must not see it. */
@@ -62,9 +79,17 @@ final class PromoCode {
         if (boxTitle == null) {
             return false;
         }
-        for (int lang = 0; lang < 5; lang++) {
-            GameData d = words(am, lang);
-            if (d != null && boxTitle.trim().equals(d.word("promo_code_title"))) {
+        String[] titles = promoTitles;
+        if (titles == null) {
+            titles = new String[5];
+            for (int lang = 0; lang < 5; lang++) {
+                GameData d = words(am, lang);
+                titles[lang] = d == null ? null : d.word("promo_code_title");
+            }
+            promoTitles = titles;
+        }
+        for (String t : titles) {
+            if (t != null && boxTitle.trim().equals(t.trim())) {
                 return true;
             }
         }

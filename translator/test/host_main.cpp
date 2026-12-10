@@ -138,6 +138,9 @@ void JNICALL add_goblin_coins(JNIEnv* env, jclass, jint n) { phx::add_goblin_coi
 //   crystals:N           gives N crystals
 //   lang:N               switches the game's language (DHLanguageType: 0 en, 2 ru, 3 sk, 4 de, 5 zh)
 //   talent:SLOT          opens the talent page of party slot SLOT
+//   team                 opens the team screen
+//   tutorial:TYPE:STATE  sets a tutorial's state (UserDataType TYPE; 7 is done; team screen: 15)
+//   slot:SLOT:PLACE      sets where team slot SLOT's hero is: -2 locked, -1 in reserve, 0..3 in the party
 //   mask:HERO:PAGE:BITS  sets the learned talents of a talent page (the bonus cache is left as it was)
 //   dump:HERO            prints what the save holds for HERO, and its starting weapon
 //   zero:HERO            zeroes HERO's talent bonus record
@@ -197,9 +200,9 @@ void JNICALL run_script(JNIEnv* env, jclass, jstring jcmd) {
     } else if (a[0] == "lang") {
         call("_ZN15UserDataManager15setLanguageTypeE14DHLanguageType", {udm, num(1)});  // reloads fonts, strings
         std::printf("script: language %u\n", num(1));
-    } else if (a[0] == "talent") {
-        // The talent page draws from the UI atlases ui0 and ui1, which the title screen and the tutorial
-        // battle leave unloaded (the game opens talents only after the tutorial).
+    } else if (a[0] == "talent" || a[0] == "team") {
+        // The talent page and the team screen draw from the UI atlases ui0 and ui1, which the title screen
+        // and the tutorial battle leave unloaded (the game opens them only after the tutorial).
         std::uint32_t rm = call("_ZN15ResourceManager11getInstanceEv", {});
         call("_ZN15ResourceManager8reloadUIEv", {rm});
         for (const char* atlas : {"ui0", "ui1"}) {
@@ -209,11 +212,41 @@ void JNICALL run_script(JNIEnv* env, jclass, jstring jcmd) {
             phx::w32(obj, rep + 12);
             call("_ZN15ResourceManager9loadPlistERKSs", {rm, obj});
         }
+        if (a[0] == "team") {
+            // The team screen draws the heroes in reserve and the locked ones too. The game loads their
+            // skeletons in ResourceManager::preloadUI behind a loading screen (with +0x19 set, retainHeroJson
+            // only lists the files); here they load at once. retainHeroJson takes the vocation, not the hero.
+            *static_cast<std::uint8_t*>(phx::g2h(rm + 0x19)) = 0;
+            phx::gaddr team = phx::gcalloc(1, 12);  // std::vector<HeroTeamInfo>
+            call("_ZN15UserDataManager18getAllHeroTeamInfoERSt6vectorI12HeroTeamInfoSaIS1_EE", {udm, team});
+            for (phx::gaddr it = phx::r32(team); it != phx::r32(team + 4); it += 8)
+                if (static_cast<int>(phx::r32(it + 4)) < 0)
+                    call("_ZN15ResourceManager14retainHeroJsonEi",
+                         {rm, call("_ZN15GameDataManager27getHeroVocationIndexByIndexEi", {gdm, phx::r32(it)})});
+            // As UIStoryLayer::onTeam: new UITeamLayer (0x2c0 bytes), init through the vtable, autorelease.
+            phx::gaddr layer = call("_Znwj", {0x2c0});
+            call("_ZN11UITeamLayerC2Ev", {layer});
+            if (!phx::call_guest(phx::r32(phx::r32(layer) + 0x18), {layer})) phx::fatal("script: UITeamLayer::init failed");
+            call("_ZN7cocos2d8CCObject11autoreleaseEv", {layer});
+            call("_ZN11UIBaseLayer12replaceSceneEPN7cocos2d7CCLayerE", {layer});
+            std::printf("script: team screen\n");
+            return;
+        }
         // The talent tutorial (UserDataType 13) as UITalentLayer::endTutorial2 leaves it: done.
         call("_ZN15UserDataManager16setTutorialStateE12UserDataTypei", {udm, 13, 7});
         auto layer = call("_ZN13UITalentLayer6createEib", {num(1), 0});
         call("_ZN11UIBaseLayer12replaceSceneEPN7cocos2d7CCLayerE", {layer});
         std::printf("script: talent page of party slot %u\n", num(1));
+    } else if (a[0] == "slot") {
+        // HeroTeamInfo {hero, place}: place -2 locked, -1 unlocked and in reserve, 0..3 in the party.
+        phx::gaddr info = phx::gcalloc(1, 8);
+        call("_ZN15UserDataManager15getHeroTeamInfoEi", {info, udm, num(1)});
+        phx::w32(info + 4, num(2));
+        call("_ZN15UserDataManager15setHeroTeamInfoEiRK12HeroTeamInfo", {udm, num(1), info});
+        std::printf("script: team slot %u hero %u place %d\n", num(1), phx::r32(info), static_cast<int>(num(2)));
+    } else if (a[0] == "tutorial") {
+        call("_ZN15UserDataManager16setTutorialStateE12UserDataTypei", {udm, num(1), num(2)});
+        std::printf("script: tutorial %u state %u\n", num(1), num(2));
     } else if (a[0] == "mask") {
         call("_ZN7dhPrefs13setEncryptIntERKSsi", {save_key(num(1), mask_type, static_cast<int>(num(2))), num(3)});
         std::printf("script: hero %u page %u talents %u\n", num(1), num(2), num(3));

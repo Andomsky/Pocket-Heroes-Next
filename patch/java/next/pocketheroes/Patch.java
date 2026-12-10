@@ -71,9 +71,12 @@ public final class Patch {
 
     // --- Edit boxes -----------------------------------------------------
 
-    /** Called at the start of DHEditBox.showEditBox and showEditBox2 (GL thread) with the box's title. */
-    public static void editBoxShown(String title) {
-        PromoCode.onEditBoxShown(title);
+    /**
+     * Called at the start of DHEditBox.showEditBox and showEditBox2 (GL thread) with the box's title and the
+     * game's length limit; returns the limit the box gets.
+     */
+    public static int editBoxShown(String title, int limit) {
+        return PromoCode.onEditBoxShown(title, limit);
     }
 
     /**
