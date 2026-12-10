@@ -29,6 +29,9 @@ public class Harness {
         // A purchase answered as Google Play did: -Dphx.paid=FRAME:ITEM_ID (e.g. 200:com.droidhang.ph.soffer0).
         String[] paid = System.getProperty("phx.paid", "").split(":", 2);
         int paidFrame = paid.length == 2 ? Integer.parseInt(paid[0]) : -1;
+        // Goblin coins given as the test builds' promo code does: -Dphx.goblin=FRAME:N.
+        String[] goblin = System.getProperty("phx.goblin", "").split(":", 2);
+        int goblinFrame = goblin.length == 2 ? Integer.parseInt(goblin[0]) : -1;
         long start = System.nanoTime();
         for (int i = 1; i <= frames; i++) {
             if (down.containsKey(i)) {
@@ -39,6 +42,10 @@ public class Harness {
             if (i == paidFrame) {
                 System.out.println("harness: paid " + paid[1] + ", frame " + i);
                 com.droidhang.pay.DHGooglePaymentUtil.nPaidOk(paid[1], "");
+            }
+            if (i == goblinFrame) {
+                System.out.println("harness: " + goblin[1] + " goblin coins, frame " + i);
+                next.pocketheroes.Engine.addGoblinCoins(Integer.parseInt(goblin[1]));
             }
             Cocos2dxRenderer.nativeRender();
             // 60 frames a second, as on the phone: the game measures time by the clock, not by frames.

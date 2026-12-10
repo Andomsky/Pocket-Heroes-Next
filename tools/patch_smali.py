@@ -215,6 +215,17 @@ def patch_smali(root: Path):
         s.stub(r"(?!(%s)$)[\w$]+" % "|".join(keep) if keep else r"[\w$]+", static_only=True)
         s.save(); edits += 1
 
+    # Edit boxes: Patch sees the title and the confirmed text first; test builds take "GetToken N" in the
+    # store's promo code box (the promo server is gone), everything else goes to the game unchanged.
+    s = Smali(root, "com/droidhang/uicontrol/DHEditBox")
+    for show in ("showEditBox", "showEditBox2"):
+        s.prepend(show, f"({GL}Landroid/app/Activity;{STR}I", [call("editBoxShown", STR, regs="p2")])
+    s.replace(r"access\$0", f"({STR})V", 1, [
+        call("editBoxText", STR, "Z", regs="p0"), "move-result v0", "if-nez v0, :handled",
+        f"invoke-static {{p0}}, Lcom/droidhang/uicontrol/DHEditBox;->onEditBoxClose({STR})V",
+        ":handled", "return-void"])
+    s.save(); edits += 3
+
     s = Smali(root, "com/wwcd/util/AndroidUtil")
     s.replace("getIMEI", "(Landroid/content/Context;)" + STR, 1,
               [call("deviceId", "Landroid/content/Context;", STR, regs="p0"), "move-result-object v0", "return-object v0"])

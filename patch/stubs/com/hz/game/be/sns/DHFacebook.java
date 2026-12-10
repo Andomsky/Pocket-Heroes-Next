@@ -7,6 +7,7 @@ public class DHFacebook {
     public static native void nOnGetFriendsInfoFail();
     public static native void nOnSendRequestFail();
     public static native void nOnShareFail();
+    public static native void nOnShareSucceed();
     public static native void nOnReceiveRequestsFail();
     public static native void nOnReceiveRequestFail(String id);
     public static native void nOnDeleteRequestFail(String id);

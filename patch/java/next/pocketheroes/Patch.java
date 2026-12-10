@@ -69,6 +69,21 @@ public final class Patch {
         Refusal.show(activity, Refusal.OFFERS);
     }
 
+    // --- Edit boxes -----------------------------------------------------
+
+    /** Called at the start of DHEditBox.showEditBox and showEditBox2 (GL thread) with the box's title. */
+    public static void editBoxShown(String title) {
+        PromoCode.onEditBoxShown(title);
+    }
+
+    /**
+     * Replaces DHEditBox.access$0, which hands the confirmed text to the engine on the GL thread.
+     * True: the text was the test builds' promo code and is already handled; false: the game gets it.
+     */
+    public static boolean editBoxText(String text) {
+        return PromoCode.onEditBoxText(text);
+    }
+
     // --- Language -------------------------------------------------------
 
     /**
@@ -179,9 +194,14 @@ public final class Patch {
     public static final int FB_DELETE_REQUEST = 7;
     public static final int FB_DELETE_REQUESTS = 8;
 
-    /** Facebook login is off: answer every Facebook call with its failure callback. */
+    /**
+     * Facebook login is off: answer every Facebook call with its failure callback, except sharing.
+     * Sharing can no longer reach anyone, so the share button of an achievement gives its reward at once
+     * (in every build): the engine is told the post went out, and tools/patch_native.py lets the button
+     * skip its Facebook login check.
+     */
     public static void facebookFail(GLSurfaceView gl, final int what, final String arg) {
-        Log.i(TAG, "facebook call refused: " + what);
+        Log.i(TAG, what == FB_SHARE ? "facebook share answered as done" : "facebook call refused: " + what);
         if (gl == null) {
             return;
         }
@@ -193,7 +213,7 @@ public final class Patch {
                     case FB_MY_INFO: DHFacebook.nOnGetMyInfoFail(); break;
                     case FB_FRIENDS_INFO: DHFacebook.nOnGetFriendsInfoFail(); break;
                     case FB_SEND_REQUEST: DHFacebook.nOnSendRequestFail(); break;
-                    case FB_SHARE: DHFacebook.nOnShareFail(); break;
+                    case FB_SHARE: DHFacebook.nOnShareSucceed(); break;
                     case FB_RECEIVE_REQUESTS: DHFacebook.nOnReceiveRequestsFail(); break;
                     case FB_RECEIVE_REQUEST: DHFacebook.nOnReceiveRequestFail(arg == null ? "" : arg); break;
                     case FB_DELETE_REQUEST: DHFacebook.nOnDeleteRequestFail(arg == null ? "" : arg); break;

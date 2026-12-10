@@ -23,6 +23,7 @@
 #include <vector>
 
 #include "cpu.h"
+#include "engine_actions.h"
 #include "hle/hle.h"
 #include "jni_bridge.h"
 #include "loader.h"
@@ -62,9 +63,17 @@ std::string price_string(const phx::GuestLibrary& lib, const char* fn, phx::gadd
 
 void probe_prices(const phx::GuestLibrary& lib) {
     phx::gaddr gdm = static_cast<phx::gaddr>(phx::call_guest(lib.symbol("_ZN15GameDataManager11getInstanceEv"), {}));
-    for (std::uint32_t t = 0; t < 10; t++)
-        std::printf("probe team %u role %s\n", t,
-                    price_string(lib, "_ZN15GameDataManager21getHeroRoleKeyByIndexEi", gdm, t).c_str());
+    phx::gaddr udm = static_cast<phx::gaddr>(phx::call_guest(lib.symbol("_ZN15UserDataManager11getInstanceEv"), {}));
+    phx::gaddr info = phx::galloc(8);  // HeroTeamInfo: hero index, state
+    for (std::uint32_t t = 0; t < 10; t++) {
+        phx::call_guest(lib.symbol("_ZN15UserDataManager15getHeroTeamInfoEi"), {info, udm, t});
+        std::printf("probe team %u role %s hero %d state %d\n", t,
+                    price_string(lib, "_ZN15GameDataManager21getHeroRoleKeyByIndexEi", gdm, t).c_str(),
+                    static_cast<std::int32_t>(phx::r32(info)), static_cast<std::int32_t>(phx::r32(info + 4)));
+    }
+    // UserDataType 0x15 is the goblin coin counter (IncreaseGoblinCoin reads and writes it).
+    std::printf("probe goblin coins %d\n", static_cast<std::int32_t>(phx::call_guest(
+                    lib.symbol("_ZN15UserDataManager13getGlobalInfoE12UserDataType"), {udm, 0x15})));
     phx::gaddr pm = static_cast<phx::gaddr>(phx::call_guest(lib.symbol("_ZN12PriceManager11getInstanceEv"), {}));
     for (std::uint32_t i = 0; i < 43; i++) {
         std::string id = price_string(lib, "_ZN12PriceManager16getItemIdByIndexEi", pm, i);
@@ -104,6 +113,12 @@ void start_gl(int w, int h) {
     }
     std::printf("GL: %s, %s\n", glGetString(GL_RENDERER), glGetString(GL_VERSION));
 }
+
+// The library next.pocketheroes.Engine works on, as libphx's g_lib.
+const phx::GuestLibrary* g_game = nullptr;
+
+// next.pocketheroes.Engine.addGoblinCoins(n), as libphx.so implements it.
+void JNICALL add_goblin_coins(JNIEnv* env, jclass, jint n) { phx::add_goblin_coins(*g_game, env, n); }
 
 // phx.Harness.saveFrame(path): the current frame as a binary PPM.
 void JNICALL save_frame(JNIEnv* env, jclass, jstring jpath) {
@@ -202,6 +217,13 @@ int main(int argc, char** argv) {
                                        reinterpret_cast<void*>(&save_frame)}};
     env->RegisterNatives(harness, host_natives, 1);
     check(env, "RegisterNatives(phx/Harness)");
+    g_game = &lib;
+    jclass engine = env->FindClass("next/pocketheroes/Engine");
+    check(env, "FindClass(next/pocketheroes/Engine)");
+    JNINativeMethod engine_natives[] = {{const_cast<char*>("addGoblinCoins"), const_cast<char*>("(I)V"),
+                                         reinterpret_cast<void*>(&add_goblin_coins)}};
+    env->RegisterNatives(engine, engine_natives, 1);
+    check(env, "RegisterNatives(next/pocketheroes/Engine)");
     start_gl(kWidth, kHeight);
     jmethodID run = env->GetStaticMethodID(harness, "run", "(Ljava/lang/String;II)V");
     check(env, "GetStaticMethodID(run)");

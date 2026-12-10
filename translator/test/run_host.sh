@@ -16,7 +16,9 @@ rm -rf "$BUILD/classes" "$BUILD/gen"
 # hand-written ones in test/java carry the behaviour the game needs and take precedence.
 python3 -I "$ROOT/translator/test/gen_standins.py" "${SMALI:-$ROOT/build/work/decoded/smali}" "$LIB" \
     "$ROOT/translator/test/java" "$BUILD/gen"
-javac -nowarn -d "$BUILD/classes" $(find "$BUILD/gen" -name '*.java') 2>&1 |
+# next.pocketheroes.Engine is the patch's own door into the engine; the host implements it as libphx does.
+javac -nowarn -d "$BUILD/classes" $(find "$BUILD/gen" -name '*.java') \
+    "$ROOT/patch/java/next/pocketheroes/Engine.java" 2>&1 |
     grep -v '^Picked up' || true
 
 # Frames and the game's files go to the build folder; PHX_JVM_OPTS can add more, e.g. -Dphx.frames=600.

@@ -2,7 +2,8 @@
 
 Usage: python3 -I tools/patch_native.py DECODED_DIR
 
-Each patch names an exported function, the bytes it must start with and the bytes that replace them.
+Each patch names an exported function, an offset into it, the bytes found there and the bytes that
+replace them.
 If a symbol is missing or its bytes differ, the script stops: a different libgame.so is never patched
 blindly. Running it again on an already patched library is fine.
 """
@@ -12,14 +13,24 @@ from pathlib import Path
 
 LIB = "lib/armeabi/libgame.so"
 
-# (symbol, original bytes, replacement, why)
+# (symbol, offset into it, original bytes, replacement, why)
 PATCHES = [
     (
-        "_ZN11AndroidUtil15verifySignatureEv",
+        "_ZN11AndroidUtil15verifySignatureEv", 0,
         bytes.fromhex("f0b54746"),  # push {r4-r7, lr}; mov r7, r8
         bytes.fromhex("7047"),      # bx lr: return at once
         "the game compares the MD5 of the APK's signing certificate with the original one and quits when "
         "they differ; our builds are signed with our own key",
+    ),
+    (
+        # UIAchieveLayer::onShare(CCObject*) + 0x28, in every build: Facebook is gone, so the share button
+        # of an achievement goes straight on to DHFacebook::share, which Patch answers with success.
+        # Only this call is changed: makeSureLogin itself stays, so "Invite" still reports no connection.
+        "_ZN14UIAchieveLayer7onShareEPN7cocos2d8CCObjectE", 0x28,
+        bytes.fromhex("fff722f9"),  # bl UIAchieveLayer::makeSureLogin()
+        bytes.fromhex("0120c046"),  # movs r0, #1; nop: "logged in"
+        "the share button of an achievement asked for a Facebook login first; the reward is now given "
+        "without Facebook",
     ),
 ]
 
@@ -63,18 +74,18 @@ def file_offset(elf, addr):
 def patch(path: Path):
     elf = bytearray(path.read_bytes())
     syms = symbols(elf)
-    for name, original, replacement, why in PATCHES:
+    for name, at, original, replacement, why in PATCHES:
         if name not in syms:
             raise PatchError(f"{name} is not exported")
-        off = file_offset(elf, syms[name])
+        off = file_offset(elf, syms[name] + at)
         now = bytes(elf[off:off + len(original)])
         patched = replacement + original[len(replacement):]
         if now == patched:
             continue
         if now != original:
-            raise PatchError(f"{name}: expected {original.hex()} but found {now.hex()}")
+            raise PatchError(f"{name}+{at:#x}: expected {original.hex()} but found {now.hex()}")
         elf[off:off + len(replacement)] = replacement
-        print(f"libgame.so: {name} patched ({why})")
+        print(f"libgame.so: {name}+{at:#x} patched ({why})")
     path.write_bytes(elf)
 
 

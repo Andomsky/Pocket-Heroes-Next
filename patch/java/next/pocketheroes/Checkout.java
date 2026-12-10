@@ -29,8 +29,10 @@ final class Checkout {
     private static final String[] GET_TEXT = {"Get", "領取", "Получить", "Získať", "Erhalten"};
 
     // The heroes sold for money, by team index 7, 8, 9: their portraits and indexes in the hero name list.
-    private static final String[] HERO_ICON = {"bryant", "janus", "aeron"};
-    private static final int[] HERO_NAME = {14, 20, 26};
+    // Read from the engine (UserDataManager::getHeroTeamInfo on a new game): team 7 is hero 20 Janus,
+    // team 8 hero 14 Bryant, team 9 hero 26 Aeron. The order is not the order of hero.xml.
+    private static final String[] HERO_ICON = {"janus", "bryant", "aeron"};
+    private static final int[] HERO_NAME = {20, 14, 26};
 
     /** One thing the item holds: a picture from the game's sprite sheets and an optional caption. */
     static final class Entry {

@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "cpu.h"
+#include "engine_actions.h"
 #include "hle/hle.h"
 #include "jni_bridge.h"
 #include "loader.h"
@@ -82,4 +83,9 @@ extern "C" JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void*) {
     phx::log(phx::Level::Info, "game engine ready in %lld ms: JNI %08x, %d natives", static_cast<long long>(ms),
              version, natives);
     return JNI_VERSION_1_6;
+}
+
+// next.pocketheroes.Engine: calls from the patch's Java code (see engine_actions.h), on the GL thread.
+extern "C" JNIEXPORT void JNICALL Java_next_pocketheroes_Engine_addGoblinCoins(JNIEnv* env, jclass, jint n) {
+    phx::add_goblin_coins(g_lib, env, n);
 }
